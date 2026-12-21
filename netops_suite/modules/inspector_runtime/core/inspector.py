@@ -7,12 +7,21 @@ import socket
 import time
 import logging
 import traceback
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import queue
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 import sys
 from paramiko.ssh_exception import AuthenticationException, IncompatiblePeer
 from core.legacy_ssh import LegacySSHError, validate_legacy_device
 from core.ssh_diagnostics import with_action_hint
+from core.jump_host import (
+    JumpedDeviceHandler,
+    JumpHostError,
+    JumpHostLogins,
+    JumpHostSession,
+    JumpHostSpec,
+    jump_spec_from_device,
+)
 
 from core.settings import canonicalize_column_name, make_profile_key
 from core.profile_resolver import ResolvedDeviceProfile, resolve_device_profile
@@ -21,6 +30,10 @@ from vendors import (
     CUSTOM_PARSERS,
     is_custom_rule_pair
 )
+
+# Guards the lazy creation of a run's shared jump host sign-in state.
+_JUMP_LOGINS_LOCK = threading.Lock()
+
 
 class NetworkInspector:
     def __init__(
@@ -36,6 +49,7 @@ class NetworkInspector:
         column_aliases: dict[str, str] | None = None,
         status_callback: Callable[[dict[str, object]], None] | None = None,
         cancel_event: threading.Event | None = None,
+        jump_sessions_per_host: int = 1,
     ):
         file_name, file_ext = os.path.splitext(output_excel)
         timestamp = run_timestamp or datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -45,6 +59,8 @@ class NetworkInspector:
         self.max_retries = max_retries
         self.timeout = timeout
         self.max_workers = max_workers
+        # How many SSH sessions one jump host may have at the same time.
+        self.jump_sessions_per_host = max(1, int(jump_sessions_per_host or 1))
         self.logger = logging.getLogger(__name__)
         self.backup_dir = os.path.join("backup", timestamp)
         self.session_log_dir = os.path.join("session_logs", timestamp)
@@ -73,6 +89,10 @@ class NetworkInspector:
         # whether to hand back full command outputs instead of file previews.
         self.trial_profile: ResolvedDeviceProfile | None = None
         self.keep_command_outputs = False
+        # Jump host sessions of the device group the current thread runs.
+        self._jump_local = threading.local()
+        # Sign-in state shared by every jump host session of this run.
+        self._jump_logins = JumpHostLogins()
 
     def _is_cancelled(self) -> bool:
         return self.cancel_event is not None and self.cancel_event.is_set()
@@ -679,15 +699,53 @@ class NetworkInspector:
             )
             self.logger.warning(warning)
             self._emit_status_event("warning", message=warning)
+        jump_spec = jump_spec_from_device(device)
+        if jump_spec is not None:
+            # Only the jump host can reach this device; there is nothing to
+            # test from this PC.
+            self._print_cli_status(
+                f"[{device['ip']}] 경유 장비 {jump_spec.label}를 거쳐 접속합니다"
+            )
+        else:
+            self._print_cli_status(f"[{device['ip']}] 연결 테스트 시작 (TCP {device['port']})")
+
+            if not self._test_tcping(device['ip'], device['port']):
+                self.logger.error("TCP 연결 테스트 실패 (%s:%s)", device['ip'], device['port'])
+                self._print_cli_status(f"[{device['ip']}] TCP 연결 테스트 실패")
+                return device, {"error": "TCP 연결 테스트 실패"}
+            self._print_cli_status(f"[{device['ip']}] TCP 연결 확인 완료")
+
+        try:
+            return self._connect_with_retries(
+                device,
+                resolved_profile,
+                jump_spec,
+                inspection_mode=inspection_mode,
+                backup_mode=backup_mode,
+                session_log_suffix=session_log_suffix,
+                custom_commands=custom_commands,
+                on_phase_complete=on_phase_complete,
+            )
+        finally:
+            if jump_spec is not None and not getattr(self._jump_state(), "in_group", False):
+                # Called on its own (not from a device group): do not leave
+                # the jump host session open.
+                self._close_jump_sessions()
+
+    def _connect_with_retries(
+        self,
+        device: dict,
+        resolved_profile: ResolvedDeviceProfile,
+        jump_spec: JumpHostSpec | None,
+        *,
+        inspection_mode: bool,
+        backup_mode: bool,
+        session_log_suffix: str | None,
+        custom_commands: list[str] | None,
+        on_phase_complete: Callable[[str], None] | None,
+    ) -> tuple[dict, dict]:
         retry_count = 0
-        self._print_cli_status(f"[{device['ip']}] 연결 테스트 시작 (TCP {device['port']})")
-        
-        if not self._test_tcping(device['ip'], device['port']):
-            self.logger.error("TCP 연결 테스트 실패 (%s:%s)", device['ip'], device['port'])
-            self._print_cli_status(f"[{device['ip']}] TCP 연결 테스트 실패")
-            return device, {"error": "TCP 연결 테스트 실패"}
-        self._print_cli_status(f"[{device['ip']}] TCP 연결 확인 완료")
-        
+
         session_log_filename = f"{device['ip']}_{device['vendor']}_{device['os']}"
         if session_log_suffix:
             session_log_filename = f"{session_log_filename}_{session_log_suffix}"
@@ -709,18 +767,31 @@ class NetworkInspector:
                 prefer_netmiko = handler_type == "netmiko" or (
                     not handler_type and bool(resolved_profile.connection_overrides)
                 )
-                custom_handler = (
-                    None
-                    if prefer_netmiko
-                    else get_custom_handler(device, self.timeout, session_log_file)
-                )
-                use_generic_handler = (
-                    resolved_profile.model_handler_overridden
-                    or self.trial_profile is not None
-                    or is_custom_rule_pair(
-                        device.get("vendor", ""), device.get("os", "")
+                if jump_spec is not None:
+                    # Behind a jump host every vendor runs on the nested shell
+                    # the jump host opens, with the profile's prompt settings.
+                    custom_handler = JumpedDeviceHandler(
+                        device,
+                        self._jump_session(jump_spec),
+                        self.timeout,
+                        session_log_file,
+                        handler_config=resolved_profile.handler_overrides,
                     )
-                ) and not prefer_netmiko
+                    prefer_netmiko = False
+                    use_generic_handler = False
+                else:
+                    custom_handler = (
+                        None
+                        if prefer_netmiko
+                        else get_custom_handler(device, self.timeout, session_log_file)
+                    )
+                    use_generic_handler = (
+                        resolved_profile.model_handler_overridden
+                        or self.trial_profile is not None
+                        or is_custom_rule_pair(
+                            device.get("vendor", ""), device.get("os", "")
+                        )
+                    ) and not prefer_netmiko
                 if not custom_handler and use_generic_handler:
                     if device.get("connection_type", "").lower() == "ssh":
                         from vendors.base import GenericParamikoHandler
@@ -839,6 +910,8 @@ class NetworkInspector:
                         self.logger.error("커스텀 핸들러 실행 실패 (%s): %s", device['ip'], e)
                         if isinstance(e, (LegacySSHError, IncompatiblePeer)):
                             return device, {"error": self._ssh_stop_message(device, e)}
+                        if isinstance(e, JumpHostError) and not e.retryable:
+                            return device, {"error": str(e)}
                         retry_count += 1
                         
                         with open(session_log_file, 'a', encoding='utf-8') as log:
@@ -851,6 +924,8 @@ class NetworkInspector:
                             if self._wait_or_cancel(2 ** retry_count):
                                 return device, {"error": "작업이 취소되었습니다."}
                             continue
+                        elif isinstance(e, JumpHostError):
+                            return device, {"error": str(e)}
                         else:
                             return device, {"error": f"커스텀 핸들러 실행 실패: {str(e)}"}
                     finally:
@@ -1053,6 +1128,160 @@ class NetworkInspector:
             device['device_index'] = idx
         self.devices = devices
 
+    # -- jump hosts ---------------------------------------------------------
+    def _jump_state(self) -> threading.local:
+        state = self.__dict__.get("_jump_local")
+        if state is None:
+            state = threading.local()
+            self._jump_local = state
+        return state
+
+    def _jump_logins_state(self) -> JumpHostLogins:
+        logins = self.__dict__.get("_jump_logins")
+        if logins is None:
+            with _JUMP_LOGINS_LOCK:
+                logins = self.__dict__.get("_jump_logins")
+                if logins is None:
+                    logins = JumpHostLogins()
+                    self._jump_logins = logins
+        return logins
+
+    def _jump_session(self, spec: JumpHostSpec) -> JumpHostSession:
+        """The jump host session of the current device group (one per thread).
+
+        It has no log file of its own; each device points it at its own
+        session log while it uses the session.
+        """
+        state = self._jump_state()
+        sessions = getattr(state, "sessions", None)
+        if sessions is None:
+            sessions = {}
+            state.sessions = sessions
+        session = sessions.get(spec.key)
+        if session is None:
+            session = JumpHostSession(
+                spec,
+                self.timeout,
+                status=self._print_cli_status,
+                max_connect_failures=self.max_retries,
+                logins=self._jump_logins_state(),
+            )
+            sessions[spec.key] = session
+        return session
+
+    def _close_jump_sessions(self) -> None:
+        state = self._jump_state()
+        sessions = getattr(state, "sessions", None) or {}
+        for session in sessions.values():
+            try:
+                session.close()
+            except Exception as exc:
+                self.logger.debug("경유 장비 세션 종료 중 경고: %s", exc)
+        state.sessions = {}
+
+    def _device_groups(self) -> list[list[dict]]:
+        """Split the devices into groups that each run on one worker.
+
+        A device without a jump host is a group of its own, as before. The
+        devices behind one jump host are cut, in list order, into at most
+        ``jump_sessions_per_host`` blocks of nearly equal size (six devices
+        and three sessions: 1-2, 3-4, 5-6), so every device belongs to exactly
+        one group. Each group runs its devices one after another over its own
+        jump host session. When the jump host is
+        itself in the list, the first of its groups inspects it before
+        opening a jump host session, so the jump host never has more
+        sessions at once than that number.
+        """
+        per_host = max(1, int(getattr(self, "jump_sessions_per_host", 1) or 1))
+        jump_hosts = {
+            spec.host
+            for spec in (jump_spec_from_device(device) for device in self.devices)
+            if spec is not None
+        }
+        # In list order: a direct device (its own group) or a jump host IP.
+        order: list[list[dict] | str] = []
+        behind: dict[str, list[dict]] = {}
+        jump_host_rows: dict[str, list[dict]] = {}
+        for device in self.devices:
+            spec = jump_spec_from_device(device)
+            ip = str(device.get('ip', '')).strip()
+            host = spec.host if spec is not None else (ip if ip in jump_hosts else "")
+            if not host:
+                order.append([device])
+                continue
+            if host not in behind:
+                behind[host] = []
+                order.append(host)
+            if spec is None:
+                jump_host_rows.setdefault(host, []).append(device)
+            else:
+                behind[host].append(device)
+
+        groups: list[list[dict]] = []
+        for item in order:
+            if isinstance(item, list):
+                groups.append(item)
+                continue
+            devices = behind[item]
+            count = max(1, min(per_host, len(devices)))
+            size, extra = divmod(len(devices), count)
+            blocks: list[list[dict]] = []
+            start = 0
+            for index in range(count):
+                end = start + size + (1 if index < extra else 0)
+                blocks.append(devices[start:end])
+                start = end
+            blocks[0][:0] = jump_host_rows.get(item, [])
+            groups.extend(blocks)
+        return groups
+
+    def _dispatch(
+        self, worker: Callable[[dict], dict]
+    ) -> Iterator[tuple[dict, dict | None, Exception | None]]:
+        """Run ``worker`` for every device and yield each one as it finishes."""
+        finished: queue.Queue = queue.Queue()
+
+        def run_group(group: list[dict]) -> None:
+            # Every device of the group must be reported exactly once, or the
+            # loop below would wait forever.
+            reported = 0
+            try:
+                self._jump_state().in_group = True
+                for device in group:
+                    if self._is_cancelled():
+                        outcome = (device, None, RuntimeError("작업이 취소되었습니다."))
+                    else:
+                        try:
+                            outcome = (device, worker(device), None)
+                        except Exception as exc:
+                            outcome = (device, None, exc)
+                    finished.put(outcome)
+                    reported += 1
+            except BaseException as exc:
+                for device in group[reported:]:
+                    finished.put((device, None, RuntimeError(f"장비 묶음 실행 중단: {exc}")))
+                reported = len(group)
+                if not isinstance(exc, Exception):
+                    raise
+            finally:
+                for device in group[reported:]:
+                    finished.put((device, None, RuntimeError("장비 묶음 실행 중단")))
+                try:
+                    self._jump_state().in_group = False
+                    self._close_jump_sessions()
+                except Exception as exc:
+                    self.logger.debug("경유 장비 세션 정리 중 경고: %s", exc)
+
+        submitted = 0
+        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
+            for group in self._device_groups():
+                if self._is_cancelled():
+                    break
+                executor.submit(run_group, group)
+                submitted += len(group)
+            for _ in range(submitted):
+                yield finished.get()
+
     def get_device_profiles(self) -> list[dict[str, object]]:
         """대시보드에 전달할 장비 프로파일(IP, 벤더, OS, 명령어 수)을 반환합니다."""
         profiles: list[dict[str, object]] = []
@@ -1158,63 +1387,51 @@ class NetworkInspector:
         fail_count = 0
         self._print_cli_status(f"총 장비 수: {total_devices}대")
         
-        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            future_to_device = {}
-            for device in self.devices:
-                if self._is_cancelled():
-                    break
-                if backup_only:
-                    future = executor.submit(self._backup_device, device)
+        worker = self._backup_device if backup_only else self._inspect_device
+        for device, outcome, failure in self._dispatch(worker):
+            status_message = "성공"
+            result = None
+            try:
+                if failure is not None:
+                    raise failure
+                result = outcome
+                with self.results_lock:
+                    self.results.append(result)
+                if result.get('status') == 'error':
+                    status_message = f"실패 - 오류: {result.get('error_message', '알 수 없는 오류')}"
+            except Exception as e:
+                self.logger.error("장비 처리 중 오류 발생: %s - %s", device['ip'], e)
+                with self.results_lock:
+                    self.results.append({
+                        'ip': device['ip'],
+                        'vendor': device['vendor'],
+                        'os': device['os'],
+                        'status': 'error',
+                        'error_message': str(e)
+                    })
+                status_message = f"실패 - 오류: {str(e)}"
+            finally:
+                completed_devices += 1
+                is_success = status_message.startswith("성공")
+                if is_success:
+                    success_count += 1
                 else:
-                    future = executor.submit(self._inspect_device, device)
-                future_to_device[future] = device
-            
-            for future in as_completed(future_to_device):
-                if self._is_cancelled():
-                    for pending in future_to_device:
-                        pending.cancel()
-                device = future_to_device[future]
-                status_message = "성공"
-                result = None
-                try:
-                    result = future.result()
-                    with self.results_lock:
-                        self.results.append(result)
-                    if result.get('status') == 'error':
-                        status_message = f"실패 - 오류: {result.get('error_message', '알 수 없는 오류')}"
-                except Exception as e:
-                    self.logger.error("장비 처리 중 오류 발생: %s - %s", device['ip'], e)
-                    with self.results_lock:
-                        self.results.append({
-                            'ip': device['ip'],
-                            'vendor': device['vendor'],
-                            'os': device['os'],
-                            'status': 'error',
-                            'error_message': str(e)
-                        })
-                    status_message = f"실패 - 오류: {str(e)}"
-                finally:
-                    completed_devices += 1
-                    is_success = status_message.startswith("성공")
-                    if is_success:
-                        success_count += 1
-                    else:
-                        fail_count += 1
-                    elapsed_sec = result.get('_elapsed_seconds', 0) if isinstance(result, dict) else 0
-                    self._emit_status_event(
-                        "device_complete",
-                        success=is_success,
-                        ip=device['ip'],
-                        vendor=device.get('vendor', ''),
-                        os=device.get('os', ''),
-                        elapsed_seconds=elapsed_sec,
-                    )
-                    progress = self._format_progress_bar(completed_devices, total_devices)
-                    self.logger.info("진행 상황: %s | IP: %s | 상태: %s", progress, device['ip'], status_message)
-                    self._print_cli_status(
-                        f"진행: {progress} | IP: {device['ip']} | 상태: {status_message} | 성공 {success_count} / 실패 {fail_count}"
-                    )
-        
+                    fail_count += 1
+                elapsed_sec = result.get('_elapsed_seconds', 0) if isinstance(result, dict) else 0
+                self._emit_status_event(
+                    "device_complete",
+                    success=is_success,
+                    ip=device['ip'],
+                    vendor=device.get('vendor', ''),
+                    os=device.get('os', ''),
+                    elapsed_seconds=elapsed_sec,
+                )
+                progress = self._format_progress_bar(completed_devices, total_devices)
+                self.logger.info("진행 상황: %s | IP: %s | 상태: %s", progress, device['ip'], status_message)
+                self._print_cli_status(
+                    f"진행: {progress} | IP: {device['ip']} | 상태: {status_message} | 성공 {success_count} / 실패 {fail_count}"
+                )
+
         with self.results_lock:
             device_order = {device['ip']: i for i, device in enumerate(self.devices)}
             self.results.sort(key=lambda r: device_order.get(r.get('ip'), float('inf')))
@@ -1248,65 +1465,54 @@ class NetworkInspector:
         fail_count = 0
         self._print_cli_status(f"총 장비 수: {total_devices}대")
 
-        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            future_to_device = {}
-            for device in self.devices:
-                if self._is_cancelled():
-                    break
-                device_ip = str(device.get('ip', '')).strip()
-                commands = commands_by_device[device_ip]
-                future = executor.submit(
-                    self._run_custom_commands_device,
-                    device,
-                    commands,
-                )
-                future_to_device[future] = device
+        def worker(device: dict) -> dict:
+            return self._run_custom_commands_device(
+                device, commands_by_device[str(device.get('ip', '')).strip()]
+            )
 
-            for future in as_completed(future_to_device):
-                if self._is_cancelled():
-                    for pending in future_to_device:
-                        pending.cancel()
-                device = future_to_device[future]
-                status_message = "성공"
-                result = None
-                try:
-                    result = future.result()
-                    with self.results_lock:
-                        self.results.append(result)
-                    if result.get('status') == 'error':
-                        status_message = f"실패 - 오류: {result.get('error_message', '알 수 없는 오류')}"
-                except Exception as e:
-                    self.logger.error("장비 처리 중 오류 발생: %s - %s", device['ip'], e)
-                    with self.results_lock:
-                        self.results.append({
-                            'ip': device['ip'],
-                            'vendor': device['vendor'],
-                            'os': device['os'],
-                            'status': 'error',
-                            'error_message': str(e)
-                        })
-                    status_message = f"실패 - 오류: {str(e)}"
-                finally:
-                    completed_devices += 1
-                    is_success = status_message.startswith("성공")
-                    if is_success:
-                        success_count += 1
-                    else:
-                        fail_count += 1
-                    elapsed_sec = result.get('_elapsed_seconds', 0) if isinstance(result, dict) else 0
-                    self._emit_status_event(
-                        "device_complete",
-                        success=is_success,
-                        ip=device['ip'],
-                        vendor=device.get('vendor', ''),
-                        os=device.get('os', ''),
-                        elapsed_seconds=elapsed_sec,
-                    )
-                    progress = self._format_progress_bar(completed_devices, total_devices)
-                    self.logger.info("진행 상황: %s | IP: %s | 상태: %s", progress, device['ip'], status_message)
-                    self._print_cli_status(
-                        f"진행: {progress} | IP: {device['ip']} | 상태: {status_message} | 성공 {success_count} / 실패 {fail_count}"
-                    )
+        for device, outcome, failure in self._dispatch(worker):
+            status_message = "성공"
+            result = None
+            try:
+                if failure is not None:
+                    raise failure
+                result = outcome
+                with self.results_lock:
+                    self.results.append(result)
+                if result.get('status') == 'error':
+                    status_message = f"실패 - 오류: {result.get('error_message', '알 수 없는 오류')}"
+            except Exception as e:
+                self.logger.error("장비 처리 중 오류 발생: %s - %s", device['ip'], e)
+                with self.results_lock:
+                    self.results.append({
+                        'ip': device['ip'],
+                        'vendor': device['vendor'],
+                        'os': device['os'],
+                        'status': 'error',
+                        'error_message': str(e)
+                    })
+                status_message = f"실패 - 오류: {str(e)}"
+            finally:
+                completed_devices += 1
+                is_success = status_message.startswith("성공")
+                if is_success:
+                    success_count += 1
+                else:
+                    fail_count += 1
+                elapsed_sec = result.get('_elapsed_seconds', 0) if isinstance(result, dict) else 0
+                self._emit_status_event(
+                    "device_complete",
+                    success=is_success,
+                    ip=device['ip'],
+                    vendor=device.get('vendor', ''),
+                    os=device.get('os', ''),
+                    elapsed_seconds=elapsed_sec,
+                )
+                progress = self._format_progress_bar(completed_devices, total_devices)
+                self.logger.info("진행 상황: %s | IP: %s | 상태: %s", progress, device['ip'], status_message)
+                self._print_cli_status(
+                    f"진행: {progress} | IP: {device['ip']} | 상태: {status_message} | 성공 {success_count} / 실패 {fail_count}"
+                )
 
         with self.results_lock:
             device_order = {device['ip']: i for i, device in enumerate(self.devices)}
@@ -1352,58 +1558,48 @@ class NetworkInspector:
                     "성공" if success else "실패"
                 )
 
-        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            futures = {}
-            for device in self.devices:
-                if self._is_cancelled():
-                    break
-                future = executor.submit(
-                    self._inspect_and_backup_device,
-                    device,
-                    on_inspection_done,
-                    on_backup_done,
-                )
-                futures[future] = device
+        def worker(device: dict) -> dict:
+            return self._inspect_and_backup_device(
+                device, on_inspection_done, on_backup_done
+            )
 
-            for future in as_completed(futures):
-                if self._is_cancelled():
-                    for pending in futures:
-                        pending.cancel()
-                device = futures[future]
-                ip = device['ip']
-                try:
-                    result = future.result()
-                except Exception as e:
-                    self.logger.error("점검+백업 처리 중 오류: %s - %s", ip, e)
-                    result = {
-                        'ip': ip,
-                        'vendor': device['vendor'],
-                        'os': device['os'],
-                        'status': 'error',
-                        'error_message': str(e),
-                        'inspection_results': {},
-                        'backup_file': '',
-                        '_elapsed_seconds': 0,
-                    }
-
-                combined_results[ip] = {
+        for device, outcome, failure in self._dispatch(worker):
+            ip = device['ip']
+            try:
+                if failure is not None:
+                    raise failure
+                result = outcome
+            except Exception as e:
+                self.logger.error("점검+백업 처리 중 오류: %s - %s", ip, e)
+                result = {
                     'ip': ip,
-                    'vendor': result.get('vendor', device['vendor']),
-                    'os': result.get('os', device['os']),
-                    'status': result.get('status', 'success'),
-                    'error_message': result.get('error_message', ''),
-                    'inspection_results': result.get('inspection_results', {}),
-                    'backup_file': result.get('backup_file', ''),
+                    'vendor': device['vendor'],
+                    'os': device['os'],
+                    'status': 'error',
+                    'error_message': str(e),
+                    'inspection_results': {},
+                    'backup_file': '',
+                    '_elapsed_seconds': 0,
                 }
 
-                self._emit_status_event(
-                    "device_complete",
-                    success=result.get('status') != 'error',
-                    ip=ip,
-                    vendor=device.get('vendor', ''),
-                    os=device.get('os', ''),
-                    elapsed_seconds=result.get('_elapsed_seconds', 0),
-                )
+            combined_results[ip] = {
+                'ip': ip,
+                'vendor': result.get('vendor', device['vendor']),
+                'os': result.get('os', device['os']),
+                'status': result.get('status', 'success'),
+                'error_message': result.get('error_message', ''),
+                'inspection_results': result.get('inspection_results', {}),
+                'backup_file': result.get('backup_file', ''),
+            }
+
+            self._emit_status_event(
+                "device_complete",
+                success=result.get('status') != 'error',
+                ip=ip,
+                vendor=device.get('vendor', ''),
+                os=device.get('os', ''),
+                elapsed_seconds=result.get('_elapsed_seconds', 0),
+            )
 
         with self.results_lock:
             device_order = {d['ip']: i for i, d in enumerate(self.devices)}

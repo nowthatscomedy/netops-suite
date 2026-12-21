@@ -321,6 +321,51 @@ class InspectorTab(QWidget):
             self.common_enable_edit,
         ):
             edit.textChanged.connect(self._handle_common_account_changed)
+
+        # Devices reached from a firewall/server CLI: what to type there.
+        # Kept on the option row: another row would push 검증/실행 below the
+        # fold in small windows.
+        self.jump_commands_check = QCheckBox("경유 명령 일괄 적용")
+        self.jump_commands_check.setObjectName("inspectorJumpCommandsCheck")
+        self.jump_commands_check.setToolTip(
+            "jump_host가 있는 장비(방화벽·서버를 거쳐 들어가는 장비)의 빈 jump_command·"
+            "jump_exit_command 칸에 적용합니다. 모든 장비가 같은 명령을 쓰면 여기에 한 번만 입력하세요. "
+            "칸에 값이 있는 장비는 칸의 값을 쓰고, 입력한 값은 저장하지 않습니다."
+        )
+        option_row.insertWidget(option_row.count() - 1, self.jump_commands_check)
+        self.jump_commands_fields = QWidget()
+        self.jump_commands_fields.setObjectName("inspectorJumpCommandsFields")
+        jump_layout = QFormLayout(self.jump_commands_fields)
+        jump_layout.setContentsMargins(0, 0, 0, 0)
+        self.jump_command_edit = QLineEdit()
+        self.jump_command_edit.setObjectName("inspectorJumpCommandEdit")
+        self.jump_command_edit.setPlaceholderText(
+            "예: ssh {username}@{ip}   여러 명령은 ; 로 구분 (예: config global; ssh {username}@{ip})"
+        )
+        self.jump_command_edit.setToolTip(
+            "경유 장비 프롬프트에서 장비로 들어갈 때 입력할 명령입니다. "
+            "{ip}·{port}·{username}은 장비 행의 값으로 바뀝니다. "
+            "여러 명령은 ; 로 구분하며, 마지막 명령이 장비에 접속하고 그 앞의 명령은 경유 장비에서 차례로 실행합니다. "
+            "앞 명령이 비밀번호를 물으면 경유 장비 비밀번호로 답하고, 다른 질문이나 오류가 나오면 그 장비는 멈춥니다."
+        )
+        self.jump_exit_command_edit = QLineEdit()
+        self.jump_exit_command_edit.setObjectName("inspectorJumpExitCommandEdit")
+        self.jump_exit_command_edit.setPlaceholderText(
+            "예: exit   여러 명령은 ; 로 구분 (예: exit; end)"
+        )
+        self.jump_exit_command_edit.setToolTip(
+            "점검을 마친 장비에서 경유 장비로 나올 때 입력할 명령입니다. "
+            "여러 명령은 ; 로 구분해 차례로 입력하고, 경유 장비의 처음 프롬프트가 보이면 남은 명령은 입력하지 않습니다. "
+            "접속 명령에서 경유 장비 모드를 바꿨다면 되돌리는 명령(예: end)을 뒤에 넣으세요. "
+            "장비 프롬프트가 남아 있으면 첫 명령을 최대 2번 더 입력합니다."
+        )
+        jump_layout.addRow("경유 접속 명령", self.jump_command_edit)
+        jump_layout.addRow("경유 종료 명령", self.jump_exit_command_edit)
+        inventory_layout.addWidget(self.jump_commands_fields)
+        self.jump_commands_fields.hide()
+        self.jump_commands_check.toggled.connect(self._toggle_jump_commands)
+        for edit in (self.jump_command_edit, self.jump_exit_command_edit):
+            edit.textChanged.connect(self._handle_jump_commands_changed)
         self.inventory_status_label = make_inline_status(
             "info", "대상 장비 목록 파일을 선택하거나 샘플을 생성하세요."
         )
@@ -498,9 +543,27 @@ class InspectorTab(QWidget):
         self.retry_spin.setRange(0, 20)
         self.retry_spin.setValue(3)
         execution_options.addRow("재시도", self.retry_spin)
+        self.jump_sessions_spin = NoWheelSpinBox()
+        self.jump_sessions_spin.setObjectName("inspectorJumpSessionsSpin")
+        self.jump_sessions_spin.setRange(1, 32)
+        self.jump_sessions_spin.setValue(1)
+        self.jump_sessions_spin.setToolTip(
+            "같은 경유 장비(방화벽·서버)에 동시에 여는 SSH 세션 수입니다. "
+            "1이면 경유 장비 뒤의 장비를 세션 하나로 한 대씩 점검하고, "
+            "2 이상이면 장비를 나눠 그 수만큼 동시에 점검합니다. "
+            "경유 장비가 허용하는 관리자 동시 접속 수를 넘지 않게 정하세요. "
+            "전체 동시 처리 수는 동시 작업 수를 넘지 않습니다."
+        )
+        execution_options.addRow("경유 장비당 동시 접속", self.jump_sessions_spin)
         self.output_name_edit = QLineEdit("inspection_results.xlsx")
         execution_options.addRow("결과 파일명", self.output_name_edit)
-        for option in (self.max_workers_spin, self.timeout_spin, self.retry_spin, self.output_name_edit):
+        for option in (
+            self.max_workers_spin,
+            self.timeout_spin,
+            self.retry_spin,
+            self.jump_sessions_spin,
+            self.output_name_edit,
+        ):
             self.execution_options_section.watch(option)
         validation_group = QGroupBox("3. 검증 및 실행")
         self.validation_group = validation_group
@@ -555,7 +618,12 @@ class InspectorTab(QWidget):
             + sum(self.inventory_example_table.rowHeight(row) for row in range(6)) + 4
         )
         self.inventory_format_section.content_layout.addWidget(self.inventory_example_table)
-        optional_columns = QLabel("선택 열: username · enable_password · model (모델 전용 프로파일)")
+        optional_columns = QLabel(
+            "선택 열: username · enable_password · model (모델 전용 프로파일)\n"
+            "방화벽·서버를 거쳐 접속: jump_host (경유 장비 IP) · jump_command (경유 접속 명령) · "
+            "jump_exit_command (경유 종료 명령) · jump_port · jump_username · jump_password"
+        )
+        optional_columns.setObjectName("inspectorInventoryOptionalColumns")
         optional_columns.setWordWrap(True)
         self.inventory_format_section.content_layout.addWidget(optional_columns)
         top_layout.addWidget(execution_group)
@@ -788,6 +856,32 @@ class InspectorTab(QWidget):
         if self.common_account_check.isChecked():
             self._invalidate_validation("공통 계정이 변경되었습니다. 다시 검증하세요.")
         self._update_run_action_state()
+
+    def _toggle_jump_commands(self, enabled: bool) -> None:
+        self.jump_commands_fields.setVisible(enabled)
+        self._invalidate_validation("경유 명령 일괄 적용 여부가 변경되었습니다. 다시 검증하세요.")
+        self._update_run_action_state()
+
+    def _handle_jump_commands_changed(self) -> None:
+        if self.jump_commands_check.isChecked():
+            self._invalidate_validation("경유 명령이 변경되었습니다. 다시 검증하세요.")
+        self._update_run_action_state()
+
+    def _jump_command_defaults(self) -> dict[str, str] | None:
+        """Jump commands that fill the blank cells of devices behind a jump host."""
+        if not self.jump_commands_check.isChecked():
+            return None
+        values = {
+            "jump_command": self.jump_command_edit.text().strip(),
+            "jump_exit_command": self.jump_exit_command_edit.text().strip(),
+        }
+        values = {key: value for key, value in values.items() if value}
+        return values or None
+
+    def _inventory_defaults(self) -> dict[str, str] | None:
+        """Everything typed in this screen that fills blank inventory cells."""
+        values = {**(self._default_credentials() or {}), **(self._jump_command_defaults() or {})}
+        return values or None
 
     def _default_credentials(self) -> dict[str, str] | None:
         """Account values that fill blank inventory cells, never saved to disk."""
@@ -1306,8 +1400,16 @@ class InspectorTab(QWidget):
             )
             mark_missing(self.common_password_edit)
             return
+        if self.jump_commands_check.isChecked() and not self._jump_command_defaults():
+            set_inline_status(
+                self.validation_status_label,
+                "warning",
+                "경유 접속 명령이나 경유 종료 명령을 입력하세요. 쓰지 않으면 '경유 명령 일괄 적용'을 끄세요.",
+            )
+            mark_missing(self.jump_command_edit)
+            return
         self._set_missing_profile(None)
-        default_credentials = self._default_credentials()
+        default_credentials = self._inventory_defaults()
         try:
             if default_credentials:
                 devices = self.service.load_inventory(
@@ -1459,6 +1561,13 @@ class InspectorTab(QWidget):
         )
         if self._default_credentials():
             scope += "Excel에서 비어 있는 계정·비밀번호 칸에는 공통 계정을 씁니다. "
+        if self._jump_command_defaults():
+            scope += "경유 장비를 거치는 장비의 빈 경유 명령 칸에는 화면에 입력한 명령을 씁니다. "
+        if self.jump_sessions_spin.value() > 1 and not first_device_only:
+            scope += (
+                f"경유 장비 하나에 SSH 세션을 최대 {self.jump_sessions_spin.value()}개까지 "
+                "동시에 엽니다. "
+            )
         if not confirm_risky_action(
             self,
             "첫 장비 시험 실행" if first_device_only else "대량 장비 작업 실행",
@@ -1490,10 +1599,11 @@ class InspectorTab(QWidget):
             output_name=self.output_name_edit.text().strip()
             or "inspection_results.xlsx",
             max_workers=self.max_workers_spin.value(),
+            jump_sessions_per_host=self.jump_sessions_spin.value(),
             timeout=self.timeout_spin.value(),
             max_retries=self.retry_spin.value(),
             device_limit=1 if first_device_only else None,
-            default_credentials=self._default_credentials(),
+            default_credentials=self._inventory_defaults(),
             commands_by_ip=dict(self._device_commands) if device_commands else None,
         )
         self._start_run(request)
@@ -1598,6 +1708,7 @@ class InspectorTab(QWidget):
         self.sample_button.setEnabled(not locked)
         self.inventory_password_check.setEnabled(not locked)
         self.common_account_check.setEnabled(not locked)
+        self.jump_commands_check.setEnabled(not locked)
         self.create_missing_profile_button.setEnabled(not locked)
         self.validate_button.setEnabled(not locked)
         for edit in (
@@ -1609,6 +1720,8 @@ class InspectorTab(QWidget):
             self.common_username_edit,
             self.common_password_edit,
             self.common_enable_edit,
+            self.jump_command_edit,
+            self.jump_exit_command_edit,
         ):
             edit.setReadOnly(locked)
         for widget in (
@@ -1616,6 +1729,7 @@ class InspectorTab(QWidget):
             self.max_workers_spin,
             self.timeout_spin,
             self.retry_spin,
+            self.jump_sessions_spin,
             self.first_device_only_check,
             *self.mode_buttons.values(),
         ):

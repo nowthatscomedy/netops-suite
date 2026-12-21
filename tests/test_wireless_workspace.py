@@ -30,7 +30,7 @@ def _global_rect(widget):
 
 
 def _assert_cards_readable(tab):
-    for card in tab.status_cards.values():
+    for card in (*tab.status_cards.values(), *tab.detail_items.values()):
         assert card.isVisibleTo(tab)
         title, value = card.findChildren(QLabel)
         assert not _global_rect(title).intersects(_global_rect(value))
@@ -85,7 +85,7 @@ def test_expanded_wireless_sections_remain_readable_and_scroll_to_end(qapp, widt
     for index in range(20):
         tab._append_change_log(f"연결 변화 {index}: 이전 AP에서 현재 AP로 전환됨")
 
-    sections = (tab.status_details_section, tab.change_log_section, tab.nearby_options_section)
+    sections = (tab.change_log_section,)
     for _ in range(3):
         for section in sections:
             section.setExpanded(False)
@@ -96,9 +96,11 @@ def test_expanded_wireless_sections_remain_readable_and_scroll_to_end(qapp, widt
         _assert_cards_readable(tab)
         assert tab.change_log.viewport().height() >= 120
         assert tab.nearby_table.viewport().height() >= 180
-        assert _global_rect(tab.status_group).bottom() < _global_rect(tab.change_log_section).top()
-        assert _global_rect(tab.change_log_section).bottom() < _global_rect(tab.nearby_group).top()
-        assert _global_rect(tab.nearby_options_section).bottom() < _global_rect(tab.nearby_table).top()
+        assert tab.status_group.isAncestorOf(tab.change_log_section)
+        assert _global_rect(tab.status_details).bottom() < _global_rect(tab.change_log_section).top()
+        assert _global_rect(tab.status_group).bottom() < _global_rect(tab.nearby_group).top()
+        for control in (tab.nearby_search_edit, tab.nearby_sort_combo, tab.nearby_column_button):
+            assert _global_rect(control).bottom() < _global_rect(tab.nearby_table).top()
         assert tab.wireless_scroll_area.horizontalScrollBar().maximum() == 0
 
         # Options can all be reached at their real coordinates, including the
@@ -141,14 +143,10 @@ def test_wireless_selection_and_expanded_state_survive_refresh_and_restore(qapp)
     tab.nearby_access_points.reverse()
     tab._apply_nearby_view()
     assert tab.nearby_table.item(tab.nearby_table.currentRow(), 1).text() == selected_bssid
-    tab.status_details_section.setExpanded(True)
     tab.change_log_section.setExpanded(True)
-    tab.nearby_options_section.setExpanded(True)
     restored = WirelessTab(_state())
     restored.restore_ui_state(tab.save_ui_state())
-    assert restored.status_details_section.isExpanded()
     assert restored.change_log_section.isExpanded()
-    assert restored.nearby_options_section.isExpanded()
 
 
 def test_wireless_cards_reflow_between_four_and_two_columns(qapp):
@@ -231,3 +229,111 @@ def test_current_signal_clears_stale_color_when_disconnected_or_percent_missing(
     assert "정보 없음" in signal.accessibleDescription()
     assert "좋음" not in signal.toolTip()
     tab.close()
+
+
+class _ControlledPool:
+    """Holds workers until a test runs them, like a slow netsh call."""
+
+    def __init__(self):
+        self.pending = []
+
+    def start(self, worker):
+        self.pending.append(worker)
+
+    def run_next(self):
+        self.pending.pop(0).run()
+
+
+def _controlled_tab(info=None, access_points=None):
+    pool = _ControlledPool()
+    state = _state()
+    state.thread_pool = pool
+    service = SimpleNamespace(
+        get_wireless_info=lambda: info or WirelessInfo(
+            state="연결됨", ssid="Office", bssid="00:11:22:33:44:55", signal_percent=80, channel="36",
+        ),
+        scan_nearby_access_points=lambda: list(access_points or []),
+    )
+    state.wireless_service = service
+    return WirelessTab(state), pool, service
+
+
+def test_auto_refresh_keeps_the_screen_steady_and_is_not_a_running_job(qapp):
+    tab, pool, _service = _controlled_tab()
+    tab.interval_spin.setValue(2)
+    tab.auto_refresh_check.setChecked(True)  # the first auto tick
+    assert len(pool.pending) == 1
+    assert not tab.is_busy()
+    assert tab.refresh_button.isEnabled()
+    pool.run_next()
+    caption = tab.wireless_updated_label.text()
+    assert caption.startswith("마지막 갱신") and caption.endswith("2초마다 자동")
+    assert tab.wireless_status_label.isHidden()
+    assert tab.info_labels["ssid"].text() == "Office"
+
+    for _ in range(2):  # ticks while the next query is still running
+        tab._handle_auto_refresh_tick()
+        assert len(pool.pending) == 1
+        assert tab.wireless_updated_label.text() == caption
+        assert tab.refresh_button.isEnabled() and not tab.is_busy()
+        assert tab.wireless_status_label.isHidden()
+        assert tab.info_labels["ssid"].text() == "Office"
+    pool.run_next()
+    assert not tab.is_busy() and tab.refresh_button.isEnabled()
+    tab.auto_refresh_check.setChecked(False)
+    assert "자동" not in tab.wireless_updated_label.text()
+    tab.shutdown()
+
+
+def test_manual_refresh_during_auto_refresh_is_answered_by_the_running_query(qapp):
+    tab, pool, _service = _controlled_tab()
+    tab._handle_auto_refresh_tick()
+    assert len(pool.pending) == 1 and not tab.is_busy()
+    tab.refresh_button.click()
+    assert len(pool.pending) == 1
+    assert tab.is_busy() and not tab.refresh_button.isEnabled()
+    assert "조회하는 중" in tab.wireless_updated_label.text()
+    pool.run_next()
+    assert not tab.is_busy() and tab.refresh_button.isEnabled()
+    assert tab.wireless_updated_label.text().startswith("마지막 갱신")
+    tab.shutdown()
+
+
+def test_refresh_failure_banner_stays_until_a_query_works_again(qapp):
+    tab, pool, service = _controlled_tab()
+
+    def fail():
+        raise RuntimeError("WLAN service stopped")
+
+    good = service.get_wireless_info
+    service.get_wireless_info = fail
+    for _ in range(2):
+        tab._handle_auto_refresh_tick()
+        pool.run_next()
+        assert not tab.wireless_status_label.isHidden()
+        assert "WLAN service stopped" in tab.wireless_status_label.text()
+    service.get_wireless_info = good
+    tab._handle_auto_refresh_tick()
+    pool.run_next()
+    assert tab.wireless_status_label.isHidden()
+    tab.shutdown()
+
+
+def test_auto_scan_keeps_the_table_and_summary_until_results_arrive(qapp):
+    aps = [NearbyAccessPoint(ssid="A", bssid="00:11:22:33:44:55", signal_percent=80, channel="36", band="5 GHz")]
+    tab, pool, _service = _controlled_tab(access_points=aps)
+    tab.refresh_nearby_access_points()  # manual scan
+    assert tab.is_busy() and not tab.nearby_refresh_button.isEnabled()
+    assert "스캔하는 중" in tab.nearby_summary_label.text()
+    pool.run_next()
+    summary = tab.nearby_summary_label.text()
+    assert "표시 1 / 전체 1" in summary and not tab.is_busy()
+
+    tab._handle_nearby_auto_refresh_tick()
+    assert len(pool.pending) == 1
+    assert tab.nearby_summary_label.text() == summary
+    assert tab.nearby_refresh_button.isEnabled() and not tab.is_busy()
+    assert tab.nearby_table.rowCount() == 1
+    pool.run_next()
+    assert tab.nearby_summary_label.text() == summary
+    tab.shutdown()

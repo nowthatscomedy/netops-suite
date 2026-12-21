@@ -10,6 +10,7 @@ import pandas as pd
 
 from core.custom_exceptions import ValidationError
 from core.i18n import t
+from core.jump_host import resolve_jump_columns
 from core.legacy_ssh import LegacySSHError, validate_legacy_device, legacy_worker_command
 from core.profile_resolver import normalize_profile_part, resolve_device_profile
 from core.settings import REQUIRED_INPUT_COLUMNS, canonicalize_input_column_name
@@ -150,7 +151,7 @@ def validate_dataframe(
 
     # A blank password cell means the device has no password: some devices
     # (for example AxGate without a login password) open straight to the CLI.
-    for column in ("username", "password", "enable_password"):
+    for column in ("username", "password", "enable_password", "jump_username", "jump_password"):
         if column in normalized_df.columns:
             normalized_df[column] = normalized_df[column].map(_credential_text)
 
@@ -165,6 +166,13 @@ def validate_dataframe(
         raise ValidationError(t("validator.duplicate_ips", ips=", ".join(duplicated_ips)))
 
     all_errors: list[str] = []
+    if "jump_host" in normalized_df.columns:
+        # Devices reached from a firewall/server CLI take the jump host's
+        # account from its own row when the jump_* cells are blank.
+        records = normalized_df.to_dict("records")
+        all_errors.extend(resolve_jump_columns(records))
+        normalized_df = pd.DataFrame(records, index=normalized_df.index)
+
     for _, device in normalized_df.iterrows():
         is_valid, error_message = validate_device_info(device.to_dict())
         if not is_valid:

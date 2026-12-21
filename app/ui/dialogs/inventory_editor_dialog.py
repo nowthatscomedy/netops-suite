@@ -44,7 +44,17 @@ BASE_COLUMNS: tuple[tuple[str, str, bool], ...] = (
     ("password", "비밀번호", False),
     ("enable_password", "enable 비밀번호", False),
 )
-SECRET_COLUMNS = frozenset({"password", "enable_password"})
+# Optional columns for devices reached from a firewall/server CLI.
+JUMP_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("jump_host", "경유 장비 IP"),
+    ("jump_port", "경유 포트"),
+    ("jump_username", "경유 계정"),
+    ("jump_password", "경유 비밀번호"),
+    ("jump_command", "경유 접속 명령"),
+    ("jump_exit_command", "경유 종료 명령"),
+)
+JUMP_HEADERS = dict(JUMP_COLUMNS)
+SECRET_COLUMNS = frozenset({"password", "enable_password", "jump_password"})
 _KNOWN_KEYS = {key for key, _header, _required in BASE_COLUMNS} | {"vendor", "os"}
 _DEFAULT_PORTS = {"ssh": 22, "telnet": 23}
 _INVALID_BRUSH = QBrush(QColor("#fde8e4"))
@@ -120,7 +130,11 @@ class InventoryEditorDialog(QDialog):
             if name and name not in extras and name not in _KNOWN_KEYS:
                 extras.append(name)
         self.columns: list[tuple[str, str, bool]] = list(BASE_COLUMNS) + [
-            (name, f"{name} *" if name in extra_columns else name, name in extra_columns)
+            (
+                name,
+                f"{name} *" if name in extra_columns else JUMP_HEADERS.get(name, name),
+                name in extra_columns,
+            )
             for name in extras
         ]
         self.column_index = {key: index for index, (key, _h, _r) in enumerate(self.columns)}
@@ -143,7 +157,9 @@ class InventoryEditorDialog(QDialog):
             make_dialog_intro(
                 "한 행에 장비 한 대를 적습니다. Excel에서 IP 목록을 복사해 IP 칸에 붙여넣으면(Ctrl+V) "
                 "행이 자동으로 늘어나고 장비 종류·접속 방식은 바로 위 행을 따릅니다. "
-                "비밀번호를 파일에 남기기 싫으면 비워 두고 점검 화면의 '공통 계정'을 쓰세요."
+                "비밀번호를 파일에 남기기 싫으면 비워 두고 점검 화면의 '공통 계정'을 쓰세요. "
+                "방화벽·서버에 먼저 접속해야 들어갈 수 있는 장비는 '경유 접속 열 추가'로 "
+                "경유 장비 IP를 적습니다."
             )
         )
         self.table = _InventoryTable(self)
@@ -160,7 +176,8 @@ class InventoryEditorDialog(QDialog):
             self.table.setColumnWidth(self.column_index[key], width)
         secret_delegate = _SecretDelegate(self.table)
         for key in SECRET_COLUMNS:
-            self.table.setItemDelegateForColumn(self.column_index[key], secret_delegate)
+            if key in self.column_index:
+                self.table.setItemDelegateForColumn(self.column_index[key], secret_delegate)
         self.table.itemChanged.connect(self._refresh_status)
         layout.addWidget(self.table, 1)
 
@@ -175,9 +192,24 @@ class InventoryEditorDialog(QDialog):
         self.duplicate_row_button.clicked.connect(self.duplicate_selected_rows)
         self.delete_row_button = make_action_button("선택 행 삭제", ActionKind.DELETE)
         self.delete_row_button.clicked.connect(self.delete_selected_rows)
+        self.jump_columns_button = make_action_button(
+            "경유 접속 열 추가",
+            ActionKind.ADD,
+            tooltip=(
+                "방화벽이나 서버에 먼저 SSH로 접속한 뒤 그 CLI에서 명령으로 들어가는 장비용 열을 추가합니다. "
+                "경유 접속 명령(예: ssh {username}@{ip})과 경유 종료 명령(예: exit)은 장비마다 적거나, "
+                "여러 명령은 ; 로 구분합니다(예: config global; ssh {username}@{ip} / exit; end). "
+                "비워 두고 점검 화면의 '경유 명령 일괄 적용'에서 한 번에 입력합니다. "
+                "경유 장비가 이 목록의 한 행이면 경유 계정은 비워 둬도 그 행의 계정을 씁니다."
+            ),
+            object_name="inventoryEditorJumpColumnsButton",
+        )
+        self.jump_columns_button.clicked.connect(self.add_jump_columns)
+        self.jump_columns_button.setEnabled(not self.has_jump_columns())
         row_buttons.addWidget(self.add_row_button)
         row_buttons.addWidget(self.duplicate_row_button)
         row_buttons.addWidget(self.delete_row_button)
+        row_buttons.addWidget(self.jump_columns_button)
         row_buttons.addStretch(1)
         layout.addLayout(row_buttons)
 
@@ -202,11 +234,37 @@ class InventoryEditorDialog(QDialog):
         actions.addWidget(cancel)
         layout.addLayout(actions)
 
+    # -- jump host columns --------------------------------------------------
+    def has_jump_columns(self) -> bool:
+        return all(key in self.column_index for key, _header in JUMP_COLUMNS)
+
+    def add_jump_columns(self) -> None:
+        """Add the optional jump_* columns after the existing ones."""
+        secret_delegate = None
+        self.table.blockSignals(True)
+        for key, header in JUMP_COLUMNS:
+            if key in self.column_index:
+                continue
+            column = len(self.columns)
+            self.columns.append((key, header, False))
+            self.column_index[key] = column
+            self.table.insertColumn(column)
+            self.table.setHorizontalHeaderItem(column, QTableWidgetItem(header))
+            if key in SECRET_COLUMNS:
+                secret_delegate = secret_delegate or _SecretDelegate(self.table)
+                self.table.setItemDelegateForColumn(column, secret_delegate)
+            for row in range(self.table.rowCount()):
+                self.table.setItem(row, column, QTableWidgetItem(""))
+        self.table.blockSignals(False)
+        self.jump_columns_button.setEnabled(False)
+        self.table.setCurrentCell(max(self.table.currentRow(), 0), self.column_index["jump_host"])
+        self._refresh_status()
+
     # -- rows -------------------------------------------------------------
     def _row_defaults(self) -> dict[str, str]:
         if self.table.rowCount():
             last = self.row_values(self.table.rowCount() - 1)
-            return {
+            defaults = {
                 "vendor": last["vendor"],
                 "os": last["os"],
                 "model": last.get("model", ""),
@@ -214,6 +272,11 @@ class InventoryEditorDialog(QDialog):
                 "port": last["port"],
                 "username": last.get("username", ""),
             }
+            # Pasted IPs behind the same firewall keep its jump settings.
+            for key, _header in JUMP_COLUMNS:
+                if key in self.column_index and key not in SECRET_COLUMNS:
+                    defaults[key] = last.get(key, "")
+            return defaults
         return {}
 
     def add_row(self, values: dict[str, Any] | None = None) -> int:
@@ -385,6 +448,37 @@ class InventoryEditorDialog(QDialog):
             for key, _header, required in self.columns[len(BASE_COLUMNS):]:
                 if required and not values.get(key):
                     found.append((row, key, f"{number}행: 명령 변수 {key} 값을 입력하세요."))
+            found.extend(self._jump_problems(row, values))
+        return found
+
+    @staticmethod
+    def _jump_problems(row: int, values: dict[str, str]) -> list[tuple[int, str, str]]:
+        number = row + 1
+        jump_host = values.get("jump_host", "")
+        if not jump_host:
+            return []
+        found: list[tuple[int, str, str]] = []
+        try:
+            ipaddress.ip_address(jump_host)
+        except ValueError:
+            found.append((row, "jump_host", f"{number}행: 경유 장비 IP 형식이 아닙니다 ({jump_host})."))
+        else:
+            if jump_host == values.get("ip"):
+                found.append((row, "jump_host", f"{number}행: 경유 장비 IP가 장비 IP와 같습니다."))
+        jump_port = values.get("jump_port", "")
+        if jump_port:
+            try:
+                port = int(jump_port)
+            except ValueError:
+                port = 0
+            if not 1 <= port <= 65535:
+                found.append((row, "jump_port", f"{number}행: 경유 포트는 1~65535 숫자입니다."))
+        command = values.get("jump_command", "")
+        ip = values.get("ip", "")
+        if command and "{ip}" not in command and not (ip and ip in command):
+            found.append(
+                (row, "jump_command", f"{number}행: 경유 접속 명령에 {{ip}}나 장비 IP를 넣으세요.")
+            )
         return found
 
     def _refresh_status(self, *_args) -> None:

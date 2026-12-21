@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QTableWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -35,6 +34,7 @@ from app.models.network_models import NearbyAccessPoint, WirelessInfo
 from app.ui.common import (
     make_empty_state,
     make_inline_status,
+    make_menu_button,
     set_inline_status,
     set_table_minimums,
     sortable_table_item,
@@ -56,6 +56,12 @@ class WirelessTab(QWidget):
         self._wireless_refresh_running = False
         self._nearby_refresh_running = False
         self._nearby_oui_refresh_running = False
+        # A refresh someone asked for (button, OUI update) as opposed to the
+        # periodic auto-refresh: only these disable the button and count as
+        # "실행 중" in the navigation.
+        self._wireless_manual_pending = False
+        self._nearby_manual_pending = False
+        self._last_wireless_update: datetime | None = None
         self._startup_refresh_requested = False
         self._shutting_down = False
         self.current_info: WirelessInfo | None = None
@@ -76,8 +82,9 @@ class WirelessTab(QWidget):
         if self._startup_refresh_requested:
             return
         self._startup_refresh_requested = True
-        self.refresh_wireless_info()
-        self.refresh_nearby_access_points_quietly()
+        # Loads on first view, like an auto-refresh: no busy marker.
+        self.refresh_wireless_info(quiet=True)
+        self.refresh_nearby_access_points(quiet=True)
         if self.auto_refresh_check.isChecked():
             self.timer.start(self.interval_spin.value() * 1000)
         if self.nearby_auto_refresh_check.isChecked():
@@ -98,29 +105,70 @@ class WirelessTab(QWidget):
         self.wireless_content.setObjectName("wirelessWorkspaceContent")
         workspace_layout = QVBoxLayout(self.wireless_content)
         workspace_layout.setContentsMargins(0, 0, 6, 0)
-        workspace_layout.setSpacing(16)
+        workspace_layout.setSpacing(12)
         workspace_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
         self.wireless_scroll_area.setWidget(self.wireless_content)
         layout.addWidget(self.wireless_scroll_area, 1)
 
-        top_widget = QWidget()
-        top_row = QVBoxLayout(top_widget)
-        top_row.setContentsMargins(0, 0, 0, 0)
-        top_row.setSpacing(8)
+        self._build_current_group()
+        self._build_nearby_group()
+        workspace_layout.addWidget(self.status_group)
+        workspace_layout.addWidget(self.nearby_group, 1)
 
-        self.status_group = QGroupBox("현재 Wi-Fi 상태")
+        self.refresh_button.clicked.connect(lambda: self.refresh_wireless_info())
+        self.auto_refresh_check.toggled.connect(self._toggle_auto_refresh)
+        self.interval_spin.valueChanged.connect(self._handle_interval_change)
+        self.nearby_refresh_button.clicked.connect(lambda: self.refresh_nearby_access_points())
+        self.nearby_auto_refresh_check.toggled.connect(self._toggle_nearby_auto_refresh)
+        self.nearby_interval_spin.valueChanged.connect(self._handle_nearby_interval_change)
+        self.nearby_refresh_oui_button.clicked.connect(self.refresh_nearby_oui_cache)
+        self.nearby_search_edit.textChanged.connect(self._apply_nearby_view)
+        self.nearby_band_filter.currentIndexChanged.connect(self._apply_nearby_view)
+        self.nearby_security_filter.currentIndexChanged.connect(self._apply_nearby_view)
+        self.nearby_sort_combo.currentIndexChanged.connect(self._handle_nearby_sort_change)
+        self.nearby_connected_only_check.toggled.connect(self._apply_nearby_view)
+        self._update_refresh_caption()
+
+    def _build_current_group(self) -> None:
+        """현재 연결: refresh controls, four summary cards, details and the change log."""
+        self.status_group = QGroupBox("현재 연결")
+        self.status_group.setObjectName("wirelessCurrentGroup")
         self.status_group.installEventFilter(self)
         status_layout = QVBoxLayout(self.status_group)
-        controls = QHBoxLayout()
-        self.refresh_button = make_action_button("새로고침", ActionKind.REFRESH, tooltip="현재 Wi-Fi 상태를 다시 불러옵니다.")
+        status_layout.setSpacing(10)
+
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(8)
+        self.refresh_button = make_action_button(
+            "새로고침", ActionKind.REFRESH, tooltip="현재 Wi-Fi 연결을 다시 불러옵니다."
+        )
         self.auto_refresh_check = QCheckBox("자동 새로고침")
+        self.auto_refresh_check.setToolTip(
+            "켜 두면 정한 주기마다 현재 연결을 다시 읽습니다. 화면은 결과가 나올 때만 바뀝니다."
+        )
         self.interval_spin = NoWheelSpinBox()
         self.interval_spin.setRange(1, 30)
+        self.interval_spin.setSuffix(" 초")
         self.interval_spin.setValue(int(self.state.app_config.get("wireless_refresh_interval_sec", 2)))
         self.interval_spin.setCorrectionMode(QAbstractSpinBox.CorrectToNearestValue)
-        controls.addWidget(self.refresh_button)
-        controls.addStretch(1)
-        status_layout.addLayout(controls)
+        self.interval_spin.setAccessibleName("현재 연결 자동 새로고침 주기(초)")
+        self.interval_spin.setToolTip("자동 새로고침 주기(1~30초)")
+        self.wireless_updated_label = QLabel()
+        self.wireless_updated_label.setObjectName("wirelessUpdatedLabel")
+        self.wireless_updated_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        self.wireless_updated_label.setMinimumWidth(0)
+        self.wireless_updated_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.wireless_updated_label.setAccessibleName("현재 Wi-Fi 갱신 시각")
+        toolbar.addWidget(self.refresh_button)
+        toolbar.addSpacing(6)
+        toolbar.addWidget(self.auto_refresh_check)
+        toolbar.addWidget(self.interval_spin)
+        toolbar.addWidget(self.wireless_updated_label, 1)
+        status_layout.addLayout(toolbar)
+
+        # Shown only when a query fails; success is the time in the toolbar.
         self.wireless_status_label = make_inline_status("info", "")
         self.wireless_status_label.setAccessibleName("현재 Wi-Fi 조회 상태")
         status_layout.addWidget(self.wireless_status_label)
@@ -137,14 +185,17 @@ class WirelessTab(QWidget):
             ("receive_rate", "수신 속도"),
             ("transmit_rate", "송신 속도"),
         ]
+        self.primary_keys = ("ssid", "state", "signal", "channel")
+        titles = dict(self.info_fields)
         self.info_labels: dict[str, QLabel] = {}
         self.status_cards: dict[str, QWidget] = {}
+        self.detail_items: dict[str, QWidget] = {}
+
         self.status_grid = QGridLayout()
         self.status_grid.setContentsMargins(0, 0, 0, 0)
         self.status_grid.setHorizontalSpacing(8)
-        self.status_grid.setVerticalSpacing(6)
-
-        for key, title in self.info_fields:
+        self.status_grid.setVerticalSpacing(8)
+        for key in self.primary_keys:
             card = QFrame()
             card.setObjectName("wirelessStatusCard")
             card.setMinimumHeight(80)
@@ -152,127 +203,145 @@ class WirelessTab(QWidget):
             card_layout = QVBoxLayout(card)
             card_layout.setContentsMargins(14, 12, 14, 12)
             card_layout.setSpacing(6)
-
-            title_label = QLabel(title)
+            title_label = QLabel(titles[key])
             title_label.setObjectName("wirelessCardTitle")
-
             value_label = QLabel("-")
             value_label.setObjectName("wirelessCardValue")
             value_label.setWordWrap(True)
             value_label.setMinimumWidth(0)
             value_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-
             card_layout.addWidget(title_label)
             card_layout.addWidget(value_label)
-
             self.info_labels[key] = value_label
             self.status_cards[key] = card
-
         status_layout.addLayout(self.status_grid)
-        self.status_details_section = CollapsibleSection("연결 상세 정보")
-        self.status_detail_grid = QGridLayout()
-        self.status_detail_grid.setHorizontalSpacing(8)
-        self.status_detail_grid.setVerticalSpacing(8)
-        self.status_details_section.content_layout.addLayout(self.status_detail_grid)
-        refresh_options = QHBoxLayout()
-        refresh_options.addWidget(self.auto_refresh_check)
-        refresh_options.addWidget(QLabel("주기(초)"))
-        refresh_options.addWidget(self.interval_spin)
-        refresh_options.addStretch(1)
-        self.status_details_section.content_layout.addLayout(refresh_options)
-        self.status_details_section.watch(self.auto_refresh_check)
-        self.status_details_section.watch(self.interval_spin)
-        status_layout.addWidget(self.status_details_section)
-        top_row.addWidget(self.status_group)
 
-        self.change_log_section = CollapsibleSection("연결 변화 로그")
-        change_layout = self.change_log_section.content_layout
+        # The rest of the connection, always visible as a light two-line list.
+        self.status_details = QWidget()
+        self.status_details.setObjectName("wirelessDetailPanel")
+        self.status_detail_grid = QGridLayout(self.status_details)
+        self.status_detail_grid.setContentsMargins(14, 10, 14, 10)
+        self.status_detail_grid.setHorizontalSpacing(16)
+        self.status_detail_grid.setVerticalSpacing(10)
+        for key, title in self.info_fields:
+            if key in self.primary_keys:
+                continue
+            item = QWidget()
+            item.setObjectName("wirelessDetailItem")
+            item_layout = QVBoxLayout(item)
+            item_layout.setContentsMargins(0, 0, 0, 0)
+            item_layout.setSpacing(2)
+            title_label = QLabel(title)
+            title_label.setObjectName("wirelessDetailTitle")
+            value_label = QLabel("-")
+            value_label.setObjectName("wirelessDetailValue")
+            value_label.setWordWrap(True)
+            value_label.setMinimumWidth(0)
+            value_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            item_layout.addWidget(title_label)
+            item_layout.addWidget(value_label)
+            self.info_labels[key] = value_label
+            self.detail_items[key] = item
+        status_layout.addWidget(self.status_details)
+
+        self.change_log_section = CollapsibleSection("연결 변화 기록")
         self.change_log = QListWidget()
         self.change_log.setObjectName("wirelessChangeLog")
         self.change_log.setMinimumHeight(160)
         self.change_log.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.MinimumExpanding)
         self.change_log.setWordWrap(True)
-        change_layout.addWidget(self.change_log)
-        top_row.addWidget(self.change_log_section)
+        self.change_log_section.content_layout.addWidget(self.change_log)
+        status_layout.addWidget(self.change_log_section)
 
-        self.nearby_group = QGroupBox("주변 AP / 채널 현황")
+    def _build_nearby_group(self) -> None:
+        """주변 AP: scan controls, search and filters that are always visible, the table."""
+        self.nearby_group = QGroupBox("주변 AP · 채널 현황")
+        self.nearby_group.setObjectName("wirelessNearbyGroup")
         nearby_layout = QVBoxLayout(self.nearby_group)
+        nearby_layout.setSpacing(8)
 
-        nearby_controls = QHBoxLayout()
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(8)
         self.nearby_refresh_button = make_action_button("스캔", ActionKind.START, tooltip="주변 AP를 스캔합니다.")
-        self.nearby_refresh_oui_button = make_action_button("OUI 갱신", ActionKind.REFRESH, tooltip="OUI 캐시를 업데이트합니다.")
-        self.nearby_summary_label = QLabel("스캔 전")
-        self.nearby_auto_refresh_check = QCheckBox("자동 새로고침")
+        self.nearby_auto_refresh_check = QCheckBox("자동 스캔")
+        self.nearby_auto_refresh_check.setToolTip(
+            "켜 두면 정한 주기마다 주변 AP를 다시 스캔합니다. 표는 결과가 나올 때만 바뀝니다."
+        )
         self.nearby_interval_spin = NoWheelSpinBox()
         self.nearby_interval_spin.setRange(5, 300)
+        self.nearby_interval_spin.setSuffix(" 초")
         self.nearby_interval_spin.setValue(int(self.state.app_config.get("wireless_nearby_refresh_interval_sec", 30)))
         self.nearby_interval_spin.setCorrectionMode(QAbstractSpinBox.CorrectToNearestValue)
-        self.nearby_summary_label.setWordWrap(True)
-        self.nearby_summary_label.setMinimumWidth(0)
-        self.nearby_summary_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.nearby_summary_label.setStyleSheet("color:#475467;")
-        nearby_controls.addWidget(self.nearby_refresh_button)
-        nearby_controls.addStretch(1)
-        nearby_layout.addLayout(nearby_controls)
-        nearby_layout.addWidget(self.nearby_summary_label)
+        self.nearby_interval_spin.setAccessibleName("주변 AP 자동 스캔 주기(초)")
+        self.nearby_interval_spin.setToolTip("자동 스캔 주기(5~300초)")
+        self.nearby_refresh_oui_button = make_action_button(
+            "OUI 갱신", ActionKind.REFRESH, tooltip="OUI 캐시를 업데이트합니다."
+        )
+        toolbar.addWidget(self.nearby_refresh_button)
+        toolbar.addSpacing(6)
+        toolbar.addWidget(self.nearby_auto_refresh_check)
+        toolbar.addWidget(self.nearby_interval_spin)
+        toolbar.addStretch(1)
+        toolbar.addWidget(self.nearby_refresh_oui_button)
+        nearby_layout.addLayout(toolbar)
 
         search_row = QHBoxLayout()
-        search_row.addWidget(QLabel("검색"))
+        search_row.setSpacing(8)
         self.nearby_search_edit = QLineEdit()
-        self.nearby_search_edit.setPlaceholderText("SSID / BSSID / 제조사(vendor)")
+        self.nearby_search_edit.setPlaceholderText("SSID · BSSID · 제조사(vendor) 검색")
         self.nearby_search_edit.setAccessibleName("주변 AP 검색")
-        search_row.addWidget(self.nearby_search_edit, 2)
-        nearby_layout.addLayout(search_row)
-        self.nearby_options_section = CollapsibleSection("필터 및 스캔 옵션")
-        nearby_filter_row = QGridLayout()
-        nearby_filter_row.setColumnStretch(1, 1)
-        nearby_filter_row.setColumnStretch(3, 1)
-
-        nearby_filter_row.addWidget(QLabel("대역"), 0, 0)
+        self.nearby_search_edit.setClearButtonEnabled(True)
         self.nearby_band_filter = NoWheelComboBox()
-        self.nearby_band_filter.addItem("전체", "all")
+        self.nearby_band_filter.addItem("모든 대역", "all")
         self.nearby_band_filter.addItem("2.4 GHz", "2.4")
         self.nearby_band_filter.addItem("5 GHz", "5")
         self.nearby_band_filter.addItem("6 GHz", "6")
-        nearby_filter_row.addWidget(self.nearby_band_filter, 0, 1)
-
-        nearby_filter_row.addWidget(QLabel("보안"), 0, 2)
+        self.nearby_band_filter.setAccessibleName("대역 필터")
+        self.nearby_band_filter.setToolTip("대역 필터")
         self.nearby_security_filter = NoWheelComboBox()
-        self.nearby_security_filter.addItem("전체", "all")
+        self.nearby_security_filter.addItem("모든 보안", "all")
         self.nearby_security_filter.addItem("보안 사용", "secured")
         self.nearby_security_filter.addItem("개방형", "open")
-        nearby_filter_row.addWidget(self.nearby_security_filter, 0, 3)
+        self.nearby_security_filter.setAccessibleName("보안 필터")
+        self.nearby_security_filter.setToolTip("보안 필터")
+        search_row.addWidget(self.nearby_search_edit, 1)
+        search_row.addWidget(self.nearby_band_filter)
+        search_row.addWidget(self.nearby_security_filter)
+        nearby_layout.addLayout(search_row)
 
-        nearby_filter_row.addWidget(QLabel("정렬"), 1, 0)
+        view_row = QHBoxLayout()
+        view_row.setSpacing(8)
+        sort_label = QLabel("정렬")
+        sort_label.setObjectName("wirelessFilterLabel")
         self.nearby_sort_combo = NoWheelComboBox()
         self.nearby_sort_combo.addItem("신호 높은 순", "signal_desc")
         self.nearby_sort_combo.addItem("채널 낮은 순", "channel_asc")
         self.nearby_sort_combo.addItem("채널 사용률 높은 순", "utilization_desc")
         self.nearby_sort_combo.addItem("SSID 이름순", "ssid_asc")
         self.nearby_sort_combo.addItem("제조사(vendor) 이름순", "vendor_asc")
-        nearby_filter_row.addWidget(self.nearby_sort_combo, 1, 1, 1, 3)
-
+        self.nearby_sort_combo.setAccessibleName("주변 AP 정렬")
+        sort_label.setBuddy(self.nearby_sort_combo)
         self.nearby_connected_only_check = QCheckBox("현재 연결 AP만")
-        nearby_filter_row.addWidget(self.nearby_connected_only_check, 2, 0, 1, 2)
-        self.nearby_column_button = QToolButton()
-        self.nearby_column_button.setText("컬럼")
-        self.nearby_column_button.setPopupMode(QToolButton.InstantPopup)
-        self.nearby_column_menu = QMenu(self.nearby_column_button)
-        self.nearby_column_button.setMenu(self.nearby_column_menu)
-        nearby_filter_row.addWidget(self.nearby_column_button, 2, 2, 1, 2, Qt.AlignmentFlag.AlignRight)
-        self.nearby_options_section.content_layout.addLayout(nearby_filter_row)
-        nearby_options_row = QHBoxLayout()
-        nearby_options_row.addWidget(self.nearby_auto_refresh_check)
-        nearby_options_row.addWidget(QLabel("주기(초)"))
-        nearby_options_row.addWidget(self.nearby_interval_spin)
-        nearby_options_row.addWidget(self.nearby_refresh_oui_button)
-        nearby_options_row.addStretch(1)
-        self.nearby_options_section.content_layout.addLayout(nearby_options_row)
-        for option in (self.nearby_band_filter, self.nearby_security_filter,
-                       self.nearby_sort_combo, self.nearby_connected_only_check,
-                       self.nearby_auto_refresh_check, self.nearby_interval_spin):
-            self.nearby_options_section.watch(option)
-        nearby_layout.addWidget(self.nearby_options_section)
+        self.nearby_column_menu = QMenu(self)
+        self.nearby_column_button = make_menu_button(
+            "컬럼", self.nearby_column_menu, tooltip="표에 보일 컬럼을 고릅니다."
+        )
+        view_row.addWidget(sort_label)
+        view_row.addWidget(self.nearby_sort_combo)
+        view_row.addSpacing(6)
+        view_row.addWidget(self.nearby_connected_only_check)
+        view_row.addStretch(1)
+        view_row.addWidget(self.nearby_column_button)
+        nearby_layout.addLayout(view_row)
+
+        self.nearby_summary_label = QLabel("스캔 전")
+        self.nearby_summary_label.setObjectName("wirelessNearbySummary")
+        self.nearby_summary_label.setWordWrap(True)
+        self.nearby_summary_label.setMinimumWidth(0)
+        self.nearby_summary_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.nearby_summary_label.setStyleSheet("color:#475467;")
+        nearby_layout.addWidget(self.nearby_summary_label)
 
         self.nearby_table = QTableWidget(0, 10)
         self.nearby_table.setObjectName("wirelessNearbyTable")
@@ -296,21 +365,6 @@ class WirelessTab(QWidget):
         )
         nearby_layout.addWidget(self.nearby_empty_label)
         nearby_layout.addWidget(self.nearby_table, 1)
-        workspace_layout.addWidget(top_widget)
-        workspace_layout.addWidget(self.nearby_group, 1)
-
-        self.refresh_button.clicked.connect(self.refresh_wireless_info)
-        self.auto_refresh_check.toggled.connect(self._toggle_auto_refresh)
-        self.interval_spin.valueChanged.connect(self._handle_interval_change)
-        self.nearby_refresh_button.clicked.connect(self.refresh_nearby_access_points_quietly)
-        self.nearby_auto_refresh_check.toggled.connect(self._toggle_nearby_auto_refresh)
-        self.nearby_interval_spin.valueChanged.connect(self._handle_nearby_interval_change)
-        self.nearby_refresh_oui_button.clicked.connect(self.refresh_nearby_oui_cache)
-        self.nearby_search_edit.textChanged.connect(self._apply_nearby_view)
-        self.nearby_band_filter.currentIndexChanged.connect(self._apply_nearby_view)
-        self.nearby_security_filter.currentIndexChanged.connect(self._apply_nearby_view)
-        self.nearby_sort_combo.currentIndexChanged.connect(self._handle_nearby_sort_change)
-        self.nearby_connected_only_check.toggled.connect(self._apply_nearby_view)
 
     def _status_column_count(self) -> int:
         width = self.status_group.width() or self.width()
@@ -329,19 +383,22 @@ class WirelessTab(QWidget):
 
         for card in self.status_cards.values():
             self.status_grid.removeWidget(card)
-            self.status_detail_grid.removeWidget(card)
+        for item in self.detail_items.values():
+            self.status_detail_grid.removeWidget(item)
 
-        max_columns = 4
-        for column in range(max_columns):
+        for column in range(4):
             self.status_grid.setColumnStretch(column, 1 if column < columns else 0)
-            self.status_detail_grid.setColumnStretch(column, 1 if column < columns else 0)
-
-        primary_keys = ("ssid", "state", "signal", "channel")
-        for index, key in enumerate(primary_keys):
+        for index, key in enumerate(self.primary_keys):
             self.status_grid.addWidget(self.status_cards[key], index // columns, index % columns)
-        detail_keys = [key for key, _ in self.info_fields if key not in primary_keys]
-        for index, key in enumerate(detail_keys):
-            self.status_detail_grid.addWidget(self.status_cards[key], index // columns, index % columns)
+
+        # Six details: three per row in a wide window, two in a narrow one.
+        detail_columns = 3 if columns == 4 else 2
+        for column in range(3):
+            self.status_detail_grid.setColumnStretch(column, 1 if column < detail_columns else 0)
+        for index, key in enumerate(self.detail_items):
+            self.status_detail_grid.addWidget(
+                self.detail_items[key], index // detail_columns, index % detail_columns
+            )
 
     def eventFilter(self, watched, event) -> bool:
         if watched is getattr(self, "status_group", None) and event.type() == QEvent.Type.Resize:
@@ -355,10 +412,10 @@ class WirelessTab(QWidget):
 
         stretch_columns = {0, 2, 7}
         fixed_widths = {
-            1: 138,
+            1: 150,
             3: 64,
             4: 96,
-            5: 66,
+            5: 76,
             6: 58,
             8: 88,
             9: 78,
@@ -376,10 +433,10 @@ class WirelessTab(QWidget):
         self._rebuild_status_grid()
 
     def _handle_auto_refresh_tick(self) -> None:
-        self.refresh_wireless_info()
+        self.refresh_wireless_info(quiet=True)
 
     def _handle_nearby_auto_refresh_tick(self) -> None:
-        self.refresh_nearby_access_points_quietly()
+        self.refresh_nearby_access_points(quiet=True)
 
     def _set_info_label(self, key: str, text: str, tooltip: str | None = None) -> None:
         value = text or "-"
@@ -417,15 +474,35 @@ class WirelessTab(QWidget):
         label.setAccessibleName("현재 Wi-Fi 신호")
         label.setAccessibleDescription(description)
 
-    def refresh_wireless_info(self) -> None:
+    def is_busy(self) -> bool:
+        """A refresh someone started is running; auto-refresh does not count.
+
+        The navigation shows "실행 중" from this. Counting the periodic
+        auto-refresh made the label blink every few seconds.
+        """
+        return bool(
+            self._wireless_manual_pending
+            or self._nearby_manual_pending
+            or self._nearby_oui_refresh_running
+        )
+
+    def refresh_wireless_info(self, *, quiet: bool = False) -> None:
+        """Read the current connection.
+
+        ``quiet`` is the auto-refresh: the screen keeps the last result until
+        the new one arrives, so nothing blinks. A manual refresh disables the
+        button and says it is reading, even when an auto-refresh is already
+        running (its result then answers the click).
+        """
+        if not quiet and not self._wireless_manual_pending:
+            self._wireless_manual_pending = True
+            self.refresh_button.setEnabled(False)
+            self._update_refresh_caption()
         if self._wireless_refresh_running:
             return
-        self._set_refresh_running("wireless", True)
-        set_inline_status(
-            self.wireless_status_label,
-            "info",
-            "현재 Wi-Fi 상태를 조회하는 중입니다...",
-        )
+        self._wireless_refresh_running = True
+        if self._last_wireless_update is None:
+            self._update_refresh_caption()
         self._start_worker(
             self.state.wireless_service.get_wireless_info,
             on_result=self._update_wireless_view,
@@ -434,21 +511,39 @@ class WirelessTab(QWidget):
         )
 
     def refresh_nearby_access_points_quietly(self) -> None:
-        self.refresh_nearby_access_points()
+        self.refresh_nearby_access_points(quiet=True)
 
-    def refresh_nearby_access_points(self) -> None:
+    def refresh_nearby_access_points(self, *, quiet: bool = False) -> None:
+        """Scan nearby APs; ``quiet`` (auto-scan) keeps the table until results arrive."""
+        if not quiet and not self._nearby_manual_pending:
+            self._nearby_manual_pending = True
+            self.nearby_refresh_button.setEnabled(False)
+            self.nearby_summary_label.setStyleSheet("color:#475467;")
+            self.nearby_summary_label.setText("주변 AP를 스캔하는 중입니다...")
         if self._nearby_refresh_running:
             return
         self._nearby_refresh_running = True
-        self.nearby_refresh_button.setEnabled(False)
-        self.nearby_summary_label.setStyleSheet("color:#475467;")
-        self.nearby_summary_label.setText("주변 AP를 스캔하는 중입니다...")
         self._start_worker(
             self.state.wireless_service.scan_nearby_access_points,
             on_result=self._update_nearby_access_points,
             on_finished=lambda: self._set_refresh_running("nearby", False),
             on_error=self._handle_nearby_refresh_error,
         )
+
+    def _update_refresh_caption(self) -> None:
+        """Toolbar text: reading, or when it last updated and how often it repeats."""
+        if self._wireless_manual_pending or (
+            self._wireless_refresh_running and self._last_wireless_update is None
+        ):
+            text = "현재 연결을 조회하는 중..."
+        elif self._last_wireless_update is not None:
+            text = f"마지막 갱신 {self._last_wireless_update:%H:%M:%S}"
+        else:
+            text = "아직 조회하지 않았습니다"
+        if self.auto_refresh_check.isChecked():
+            text += f" · {self.interval_spin.value()}초마다 자동"
+        self.wireless_updated_label.setText(text)
+        self.wireless_updated_label.setToolTip(text)
 
     def refresh_nearby_oui_cache(self) -> None:
         if self._nearby_oui_refresh_running:
@@ -480,11 +575,10 @@ class WirelessTab(QWidget):
         self._log_wireless_changes(info)
         self.previous_info = info
         self._apply_nearby_view()
-        set_inline_status(
-            self.wireless_status_label,
-            "success",
-            f"현재 Wi-Fi 상태 갱신 완료 · {datetime.now():%H:%M:%S}",
-        )
+        self._last_wireless_update = datetime.now()
+        # A failure banner from an earlier query goes away once it works again.
+        set_inline_status(self.wireless_status_label, "info", "")
+        self._update_refresh_caption()
 
     def _update_nearby_access_points(self, access_points: list[NearbyAccessPoint]) -> None:
         self.nearby_access_points = access_points
@@ -717,7 +811,7 @@ class WirelessTab(QWidget):
             channel = self.current_info.channel or "-"
             parts.append(f"현재 연결 {ssid} / 채널 {channel}")
         parts.append(summary)
-        self.nearby_summary_label.setText(" | ".join(parts))
+        self.nearby_summary_label.setText(" · ".join(parts))
         self.nearby_summary_label.setToolTip(f"{full_summary}\n\n{cache_text}")
         self.nearby_refresh_oui_button.setToolTip(f"OUI 캐시를 업데이트합니다.\n{cache_text}")
 
@@ -872,10 +966,12 @@ class WirelessTab(QWidget):
             self.timer.start(self.interval_spin.value() * 1000)
         else:
             self.timer.stop()
+        self._update_refresh_caption()
 
     def _handle_interval_change(self, value: int) -> None:
         if self.auto_refresh_check.isChecked():
             self.timer.start(value * 1000)
+        self._update_refresh_caption()
 
     def _toggle_nearby_auto_refresh(self, enabled: bool) -> None:
         if enabled:
@@ -891,13 +987,18 @@ class WirelessTab(QWidget):
     def _set_refresh_running(self, refresh_type: str, running: bool) -> None:
         if refresh_type == "wireless":
             self._wireless_refresh_running = running
+            if not running:
+                self._wireless_manual_pending = False
+                self._update_refresh_caption()
             if hasattr(self, "refresh_button"):
-                self.refresh_button.setEnabled(not running)
+                self.refresh_button.setEnabled(not self._wireless_manual_pending)
             return
         if refresh_type == "nearby":
             self._nearby_refresh_running = running
+            if not running:
+                self._nearby_manual_pending = False
             if hasattr(self, "nearby_refresh_button"):
-                self.nearby_refresh_button.setEnabled(not running)
+                self.nearby_refresh_button.setEnabled(not self._nearby_manual_pending)
 
     def save_ui_state(self) -> dict:
         return {
@@ -910,9 +1011,7 @@ class WirelessTab(QWidget):
             "nearby_security_filter": str(self.nearby_security_filter.currentData() or "all"),
             "nearby_sort": str(self.nearby_sort_combo.currentData() or "signal_desc"),
             "nearby_connected_only": self.nearby_connected_only_check.isChecked(),
-            "details_expanded": self.status_details_section.isExpanded(),
             "change_log_expanded": self.change_log_section.isExpanded(),
-            "nearby_options_expanded": self.nearby_options_section.isExpanded(),
             "nearby_hidden_columns": [
                 column for column in range(self.nearby_table.columnCount()) if self.nearby_table.isColumnHidden(column)
             ],
@@ -935,9 +1034,9 @@ class WirelessTab(QWidget):
         self._set_combo_data(self.nearby_sort_combo, str(state.get("nearby_sort", "signal_desc") or "signal_desc"))
         self.nearby_connected_only_check.setChecked(bool(state.get("nearby_connected_only", False)))
         self._restore_nearby_hidden_columns(state.get("nearby_hidden_columns", []))
-        self.status_details_section.setExpanded(bool(state.get("details_expanded", False)))
+        # Details and filters are always shown now; older saved states may
+        # still carry details_expanded / nearby_options_expanded.
         self.change_log_section.setExpanded(bool(state.get("change_log_expanded", False)))
-        self.nearby_options_section.setExpanded(bool(state.get("nearby_options_expanded", False)))
         self.auto_refresh_check.blockSignals(True)
         self.auto_refresh_check.setChecked(bool(state.get("auto_refresh", False)))
         self.auto_refresh_check.blockSignals(False)
@@ -946,6 +1045,7 @@ class WirelessTab(QWidget):
         self.nearby_auto_refresh_check.setChecked(bool(state.get("nearby_auto_refresh", False)))
         self.nearby_auto_refresh_check.blockSignals(False)
         self.nearby_timer.stop()
+        self._update_refresh_caption()
         self._apply_nearby_view()
 
     def _set_combo_data(self, combo: QComboBox, value: str) -> None:

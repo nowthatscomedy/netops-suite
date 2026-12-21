@@ -471,6 +471,38 @@ def test_common_account_is_required_and_passed_to_validation(qapp, tmp_path: Pat
         tab.close()
 
 
+def test_jump_commands_typed_once_are_passed_with_the_common_account(qapp, tmp_path: Path):
+    service = RecordingService([])
+    tab, _pool = _tab(tmp_path, service)
+    try:
+        assert tab.jump_commands_fields.isHidden()
+        tab.jump_commands_check.setChecked(True)
+        assert not tab.jump_commands_fields.isHidden()
+        tab._validate_inventory()
+        assert "경유 접속 명령이나 경유 종료 명령을 입력하세요" in tab.validation_status_label.text()
+        assert service.loads == []
+
+        tab.jump_command_edit.setText(" ssh {username}@{ip} ")
+        tab.jump_exit_command_edit.setText("exit")
+        tab.common_account_check.setChecked(True)
+        tab.common_password_edit.setText("pw")
+        tab._validate_inventory()
+        assert service.loads[-1][2] == {
+            "password": "pw",
+            "jump_command": "ssh {username}@{ip}",
+            "jump_exit_command": "exit",
+        }
+        assert tab._inventory_validated
+
+        tab.jump_exit_command_edit.setText("logout")
+        assert not tab._inventory_validated
+        tab.jump_commands_check.setChecked(False)
+        tab._validate_inventory()
+        assert service.loads[-1][2] == {"password": "pw"}
+    finally:
+        tab.close()
+
+
 def test_device_cli_from_config_builder_runs_by_ip(qapp, tmp_path: Path, confirm_all):
     service = RecordingService(
         [{"ip": "192.0.2.10", "vendor": "cisco", "os": "ios", "status": "success",

@@ -72,6 +72,11 @@ QWidget#pageHeader { background: transparent; }
 QWidget#wirelessStatusCard { background: #ffffff; border: 1px solid #dfe6f1; border-radius: 10px; }
 QLabel#wirelessCardTitle { color: #718198; font-size: 12px; }
 QLabel#wirelessCardValue { color: #1a355c; font-size: 17px; font-weight: 600; }
+QLabel#wirelessUpdatedLabel { color: #667085; font-size: 12px; }
+QWidget#wirelessDetailPanel { background: #f8fafd; border: 1px solid #e6ecf5; border-radius: 10px; }
+QLabel#wirelessDetailTitle { color: #718198; font-size: 12px; background: transparent; border: 0; }
+QLabel#wirelessDetailValue { color: #1a355c; font-size: 13px; font-weight: 600; background: transparent; border: 0; }
+QLabel#wirelessFilterLabel { color: #4a5b74; }
 QWidget#inspectorInventoryGuideCard { background: #f0f5fe; border: 1px solid #dce7f8; border-radius: 8px; }
 QLabel#inventoryGuideStepTitle { color: #315c98; font-size: 13px; font-weight: 600; }
 QFrame#inspectorSupportingTools {

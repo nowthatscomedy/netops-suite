@@ -54,6 +54,7 @@ NetOps Suite는 Windows 현장 네트워크 작업을 한 앱에서 처리하기
 - Excel 장비 목록 불러오기와 스키마 검증, 앱 안의 표에서 장비 목록 만들기·편집
 - Excel의 빈 계정 칸에 적용하는 공통 계정(저장하지 않음)
 - SSH / Telnet 기반 점검, 백업, 점검+백업
+- 방화벽·서버(경유 장비)에 먼저 접속한 뒤 그 CLI에서 내부 관리망 장비로 차례로 들어가 점검
 - 백업할 때 장비별로 이전 백업과 비교하고 바뀐 줄 보기
 - 직접 입력 / TXT / Excel 명령 일괄 입력
 - 명령 일괄 입력의 장비별 Excel 변수 치환
@@ -185,7 +186,7 @@ gitleaks dir --no-banner --redact .
 ```powershell
 pip install -r requirements-dev-lock.txt
 pip install "pyinstaller==6.21.0" "pyinstaller-hooks-contrib==2026.6"
-powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version 1.6.0 -Clean
+powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version 1.7.0 -Clean
 ```
 
 Windows 설치 파일 빌드에는 Inno Setup 6가 필요합니다.
@@ -220,7 +221,7 @@ GitHub Actions 릴리즈 빌드는 `workflow_dispatch`로 수동 실행하며, �
 ```powershell
 $env:WINDOWS_CODESIGN_CERT_PATH = "C:\path\codesign.pfx"
 $env:WINDOWS_CODESIGN_CERT_PASSWORD = "<pfx password>"
-powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version 1.6.0 -Clean -RequireCodeSigning
+powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version 1.7.0 -Clean -RequireCodeSigning
 ```
 
 ## 프로젝트 구조

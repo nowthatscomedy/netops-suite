@@ -269,3 +269,31 @@ def test_wireless_large_result_summary_stays_compact_and_cells_keep_full_text(
     assert tab.nearby_table.item(0, 0).toolTip() == tab.nearby_table.item(
         0, 0
     ).text()
+
+
+def test_wireless_auto_refresh_does_not_blink_running_in_navigation(
+    usability_harness: OffscreenQaHarness,
+):
+    harness = usability_harness
+    window = harness._require_window()
+    harness._navigate_main(2)
+    tab = window.wireless_tab
+    row = next(
+        index for index in range(window.nav_list.count())
+        if window.nav_list.item(index).data(Qt.ItemDataRole.UserRole) == "wireless"
+    )
+
+    def nav_text() -> str:
+        window._update_navigation_activity()
+        return window.nav_list.item(row).text()
+
+    tab.auto_refresh_check.setChecked(True)  # an auto query is now waiting in the pool
+    assert "실행 중" not in nav_text()
+    harness._release_next()
+    assert "실행 중" not in nav_text()
+
+    harness._click(tab.refresh_button)
+    assert "실행 중" in nav_text()
+    harness._release_next()
+    assert "실행 중" not in nav_text()
+    tab.auto_refresh_check.setChecked(False)

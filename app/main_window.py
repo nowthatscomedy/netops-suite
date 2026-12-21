@@ -835,7 +835,8 @@ class MainWindow(QMainWindow):
         busy = {
             "interface": bool(getattr(self.interface_tab, "_active_workers", ())),
             "diagnostics": bool(diagnostic.active_task_keys() - {"transfer"}),
-            "wireless": bool(getattr(self.wireless_tab, "_active_workers", ())),
+            # Auto-refresh polling is not a job: counting it made the label blink.
+            "wireless": self.wireless_tab.is_busy(),
             "inspector": bool(getattr(self.inspector_tab, "_inspector_running", False)),
             "transfer": transfer_busy,
         }

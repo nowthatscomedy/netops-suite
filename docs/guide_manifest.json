@@ -885,6 +885,7 @@
         "netops_suite/modules/inspector/vendor_profiles",
         "netops_suite/modules/inspector_runtime/core/command_patterns.py",
         "netops_suite/modules/inspector_runtime/core/inspector.py",
+        "netops_suite/modules/inspector_runtime/core/jump_host.py",
         "netops_suite/modules/inspector_runtime/core/legacy_ssh.py",
         "netops_suite/modules/inspector_runtime/core/legacy_ssh_worker.py",
         "netops_suite/modules/inspector_runtime/core/ssh_compat.py",
@@ -940,7 +941,10 @@
         "설정 변경 비교",
         "공통 계정",
         "장비 목록 만들기",
-        "장비별 CLI 실행"
+        "장비별 CLI 실행",
+        "방화벽 경유 점검",
+        "점프 호스트",
+        "방화벽을 거쳐 내부 장비 점검"
       ],
       "risk": "high",
       "qa_capture_ids": [

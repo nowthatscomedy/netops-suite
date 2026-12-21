@@ -167,7 +167,8 @@
         "workspacePanel",
         "pageHeader",
         "inspectorTopPanel",
-        "inspectorSupportingTools"
+        "inspectorSupportingTools",
+        "inspectorJumpCommandsCheck"
       ],
       "source_paths": [
         "app/main_window.py",
@@ -252,7 +253,8 @@
       "expected_object_names": [
         "inventoryEditorTable",
         "inventoryEditorStatus",
-        "inventoryEditorSaveButton"
+        "inventoryEditorSaveButton",
+        "inventoryEditorJumpColumnsButton"
       ],
       "source_paths": [
         "app/ui/dialogs/inventory_editor_dialog.py",

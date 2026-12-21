@@ -33,14 +33,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "2163f243dd0e1cb4107dfd507603c575d25ca320862c2178ef5758667ad44c8c",
+      "png_sha256": "bce6a20e13e026a9f69b0e72d38a771a17f8f1f96de99e294864486690d4bcbe",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "f4321540e74ece4a6017e896db6d11dbfcb8ad726361393a7c348b4dbec29a72",
+        "value": "4907bf88adc1e19556fc2551a054e476a5325f77e390ff9b2cf2c06183a22f30",
         "contract_sha256": "28102dc753364702ae7ec90db2abdbfd67eaeb234c2fe000d1f539342640be49",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "8c8b67f94deec690f8551e9f4ef79218ff709288bfae230c1294629aaac0a36e",
+        "sources_sha256": "04ebc64bd41b134e3379aa7cb795278188371044165d28dfab61db0c26033a98",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -102,8 +102,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -112,8 +112,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -222,14 +222,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "7115ff17aff5aaaa1702b9c055428681635826fba93856991cc1ff0a38fbaeb7",
+      "png_sha256": "a1baf4f47d3692edac37db069b9cb6772c6d9ef6a5eaf015121cc40a6a78fca4",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "3ee944075051fc65edade5abfbdf0a5d479cf4eb4da88fd4b597f46855962969",
+        "value": "18a2267fec76e3040c05fd83ec01d568263757d703e162658d8fe8321d9d6881",
         "contract_sha256": "388101f3149abcc937642bbcb3d8949b8ad77d187f62dd1311529f44624c8670",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "5528a6fec04c26445f4b06cb2c8fbde437adc0dfe414e0b88333dd468c6310b3",
+        "sources_sha256": "be8c90ed8ee3bef5333722868740814ade8459d1afdbffbcbf9b298494910df2",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -294,8 +294,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -304,8 +304,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -423,14 +423,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "2d375b9eb4d01d64835f1efc271f7b98761e3203ac63405a3b4688bb457e0ff3",
+      "png_sha256": "32e260caac762a9e00eb9e5a8b721ceddf1bb1d1eec5e2c496ed089379086658",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "2cc8e2f1bd9d07308022aca2b8b877d0be0b11ab6e9e791117db3d213f75b01a",
+        "value": "02deee82817b54263c24dbd0cf4f63fca93300edab9ef89bf931535b41be1922",
         "contract_sha256": "bc5d527095c6c726a5c385ca1328a8cba381eacb427b32e3a9cc7b1413e1d52e",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "871bfcef38f5a19381aa0ded84831b2fa467bb7bf7f47da29835169e06edbb19",
+        "sources_sha256": "3795104c26bc0a3918bdf01b5ec218463c2746af0b14ae2c59ffca5125f3c899",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -493,8 +493,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -503,8 +503,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -513,8 +513,8 @@
           },
           {
             "path": "app/ui/tabs/wireless_tab.py",
-            "size": 47512,
-            "sha256": "58693f660aeb124bb4989b38d4cddccee9f23776d38ab74a673bfc9853af25e1"
+            "size": 52465,
+            "sha256": "17a0015bc3eea51c62e7a7c144e017dfe4e2c771921deff0dfa7ea25511c3251"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -611,14 +611,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "5cd7688038338f42dbcda59d10a8e5452a274aae2f9f35d5e48975cf724d3f62",
+      "png_sha256": "a30efde6693244330e24c0f7baf0493a1dc65ff76b54fa519f07ff7a1655b917",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "98905a1ce9a87bf42c0ece52f931d8126833cde6ebc7ab0fce9dab8267adadfa",
+        "value": "81887df1b35250ebddad0774fbf4a8d20129e5343c70b6199ba4453f44f0f366",
         "contract_sha256": "dba6c52901a70cfa06450c59f649d6aa1613d0473012c8f97c10615883b387a7",
-        "handler_sha256": "3931fc613d6ce32d77017938cbfe72541cb4c2d195b7a86f687e550284dedec2",
-        "sources_sha256": "fe8627a31af1a6f79886b30b500f69345aef7fece42008dc4658974bb40b7d88",
+        "handler_sha256": "17d69d5555635cb7f0744c65ced048a86631bdd323d167c3d152d7a05de3b949",
+        "sources_sha256": "a57ed93a77b0c5881626cc303dfe63241a24dde1d9eea01ceb6b8af426edd882",
         "capture_handler": {
           "name": "wireless_expanded",
           "source": "qa/offscreen/harness.py",
@@ -646,7 +646,7 @@
             },
             {
               "name": "_capture_handler_wireless_expanded",
-              "sha256": "2286ef70e8e9f17e67eec2340c91785c9317afd1c909ef2d4cac1b8b82c4afa7"
+              "sha256": "8a402743a3065cc78caa2b371e6f3b841798d524c8e82aaa74f6d8a834e82cc3"
             }
           ]
         },
@@ -680,8 +680,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -690,13 +690,13 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/tabs/wireless_tab.py",
-            "size": 47512,
-            "sha256": "58693f660aeb124bb4989b38d4cddccee9f23776d38ab74a673bfc9853af25e1"
+            "size": 52465,
+            "sha256": "17a0015bc3eea51c62e7a7c144e017dfe4e2c771921deff0dfa7ea25511c3251"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -753,160 +753,153 @@
       "checks": [
         "메인 화면 2 이동",
         "확대 검사에 주변 AP 3개 준비",
-        "Wi-Fi 1회 펼치기: 연결 상세 정보",
-        "Wi-Fi 1회 펼치기: 연결 변화 로그",
-        "Wi-Fi 1회 펼치기: 필터 및 스캔 옵션",
-        "Wi-Fi interface_name 텍스트 높이와 카드 내부 배치: 어댑터",
-        "Wi-Fi interface_name 텍스트 높이와 카드 내부 배치: Wi-Fi QA",
-        "Wi-Fi interface_name 제목·값 영역 비중첩",
-        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 상태",
-        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 연결됨",
-        "Wi-Fi state 제목·값 영역 비중첩",
+        "Wi-Fi 1회 펼치기: 연결 변화 기록",
         "Wi-Fi ssid 텍스트 높이와 카드 내부 배치: SSID",
         "Wi-Fi ssid 텍스트 높이와 카드 내부 배치: QA-Lab-5G",
         "Wi-Fi ssid 제목·값 영역 비중첩",
-        "Wi-Fi bssid 텍스트 높이와 카드 내부 배치: BSSID",
-        "Wi-Fi bssid 텍스트 높이와 카드 내부 배치: 00:11:22:33:44:55",
-        "Wi-Fi bssid 제목·값 영역 비중첩",
+        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 상태",
+        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 연결됨",
+        "Wi-Fi state 제목·값 영역 비중첩",
         "Wi-Fi signal 텍스트 높이와 카드 내부 배치: 신호",
         "Wi-Fi signal 텍스트 높이와 카드 내부 배치: 86% / -48 dBm · 좋음",
         "Wi-Fi signal 제목·값 영역 비중첩",
         "Wi-Fi channel 텍스트 높이와 카드 내부 배치: 채널",
         "Wi-Fi channel 텍스트 높이와 카드 내부 배치: 36",
         "Wi-Fi channel 제목·값 영역 비중첩",
-        "Wi-Fi band 텍스트 높이와 카드 내부 배치: 대역",
-        "Wi-Fi band 텍스트 높이와 카드 내부 배치: 5 GHz",
-        "Wi-Fi band 제목·값 영역 비중첩",
-        "Wi-Fi radio_type 텍스트 높이와 카드 내부 배치: 무선 규격",
-        "Wi-Fi radio_type 텍스트 높이와 카드 내부 배치: 802.11ax",
-        "Wi-Fi radio_type 제목·값 영역 비중첩",
-        "Wi-Fi receive_rate 텍스트 높이와 카드 내부 배치: 수신 속도",
-        "Wi-Fi receive_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
-        "Wi-Fi receive_rate 제목·값 영역 비중첩",
-        "Wi-Fi transmit_rate 텍스트 높이와 카드 내부 배치: 송신 속도",
-        "Wi-Fi transmit_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
-        "Wi-Fi transmit_rate 제목·값 영역 비중첩",
+        "Wi-Fi 상세 interface_name 텍스트 높이와 카드 내부 배치: 어댑터",
+        "Wi-Fi 상세 interface_name 텍스트 높이와 카드 내부 배치: Wi-Fi QA",
+        "Wi-Fi 상세 interface_name 제목·값 영역 비중첩",
+        "Wi-Fi 상세 bssid 텍스트 높이와 카드 내부 배치: BSSID",
+        "Wi-Fi 상세 bssid 텍스트 높이와 카드 내부 배치: 00:11:22:33:44:55",
+        "Wi-Fi 상세 bssid 제목·값 영역 비중첩",
+        "Wi-Fi 상세 band 텍스트 높이와 카드 내부 배치: 대역",
+        "Wi-Fi 상세 band 텍스트 높이와 카드 내부 배치: 5 GHz",
+        "Wi-Fi 상세 band 제목·값 영역 비중첩",
+        "Wi-Fi 상세 radio_type 텍스트 높이와 카드 내부 배치: 무선 규격",
+        "Wi-Fi 상세 radio_type 텍스트 높이와 카드 내부 배치: 802.11ax",
+        "Wi-Fi 상세 radio_type 제목·값 영역 비중첩",
+        "Wi-Fi 상세 receive_rate 텍스트 높이와 카드 내부 배치: 수신 속도",
+        "Wi-Fi 상세 receive_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
+        "Wi-Fi 상세 receive_rate 제목·값 영역 비중첩",
+        "Wi-Fi 상세 transmit_rate 텍스트 높이와 카드 내부 배치: 송신 속도",
+        "Wi-Fi 상세 transmit_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
+        "Wi-Fi 상세 transmit_rate 제목·값 영역 비중첩",
         "Wi-Fi 상태 카드 영역 비중첩",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 104×17, 가시 104×17)",
-        "조작부 전체 높이 및 클릭 영역: 2 (위젯 45×33, 가시 45×33)",
-        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 960×30, 가시 960×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 458×30, 가시 458×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 458×30, 가시 458×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 958×30, 가시 958×30)",
-        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 492×17, 가시 492×17)",
-        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 55×32, 가시 55×32)",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 104×17, 가시 104×17)",
-        "조작부 전체 높이 및 클릭 영역: 30 (위젯 52×32, 가시 52×32)",
-        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 94×32, 가시 94×32)",
+        "Wi-Fi 상세 정보 영역 비중첩",
+        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 97×19, 가시 97×19)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 자동 새로고침 주기(초) (위젯 58×33, 가시 58×33)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 781×30, 가시 781×30)",
+        "조작부 전체 높이 및 클릭 영역: 대역 필터 (위젯 97×30, 가시 97×30)",
+        "조작부 전체 높이 및 클릭 영역: 보안 필터 (위젯 98×30, 가시 98×30)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 정렬 (위젯 174×30, 가시 174×30)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 105×19, 가시 105×19)",
+        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 52×32, 가시 52×32)",
+        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 자동 스캔 주기(초) (위젯 65×33, 가시 65×33)",
+        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 91×33, 가시 91×33)",
         "Wi-Fi 연결 변화 로그 viewport 최소 120px (실제 190px)",
         "Wi-Fi 로그 마지막 항목까지 스크롤 접근",
-        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 242px)",
+        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 240px)",
         "Wi-Fi AP 표 마지막 행·열까지 스크롤 접근",
         "Wi-Fi 반복 펼치기 후 현재 연결 값 보존",
         "Wi-Fi 1회 접기",
-        "Wi-Fi 1회 접기",
-        "Wi-Fi 1회 접기",
-        "Wi-Fi 2회 펼치기: 연결 상세 정보",
-        "Wi-Fi 2회 펼치기: 연결 변화 로그",
-        "Wi-Fi 2회 펼치기: 필터 및 스캔 옵션",
-        "Wi-Fi interface_name 텍스트 높이와 카드 내부 배치: 어댑터",
-        "Wi-Fi interface_name 텍스트 높이와 카드 내부 배치: Wi-Fi QA",
-        "Wi-Fi interface_name 제목·값 영역 비중첩",
-        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 상태",
-        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 연결됨",
-        "Wi-Fi state 제목·값 영역 비중첩",
+        "Wi-Fi 2회 펼치기: 연결 변화 기록",
         "Wi-Fi ssid 텍스트 높이와 카드 내부 배치: SSID",
         "Wi-Fi ssid 텍스트 높이와 카드 내부 배치: QA-Lab-5G",
         "Wi-Fi ssid 제목·값 영역 비중첩",
-        "Wi-Fi bssid 텍스트 높이와 카드 내부 배치: BSSID",
-        "Wi-Fi bssid 텍스트 높이와 카드 내부 배치: 00:11:22:33:44:55",
-        "Wi-Fi bssid 제목·값 영역 비중첩",
+        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 상태",
+        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 연결됨",
+        "Wi-Fi state 제목·값 영역 비중첩",
         "Wi-Fi signal 텍스트 높이와 카드 내부 배치: 신호",
         "Wi-Fi signal 텍스트 높이와 카드 내부 배치: 86% / -48 dBm · 좋음",
         "Wi-Fi signal 제목·값 영역 비중첩",
         "Wi-Fi channel 텍스트 높이와 카드 내부 배치: 채널",
         "Wi-Fi channel 텍스트 높이와 카드 내부 배치: 36",
         "Wi-Fi channel 제목·값 영역 비중첩",
-        "Wi-Fi band 텍스트 높이와 카드 내부 배치: 대역",
-        "Wi-Fi band 텍스트 높이와 카드 내부 배치: 5 GHz",
-        "Wi-Fi band 제목·값 영역 비중첩",
-        "Wi-Fi radio_type 텍스트 높이와 카드 내부 배치: 무선 규격",
-        "Wi-Fi radio_type 텍스트 높이와 카드 내부 배치: 802.11ax",
-        "Wi-Fi radio_type 제목·값 영역 비중첩",
-        "Wi-Fi receive_rate 텍스트 높이와 카드 내부 배치: 수신 속도",
-        "Wi-Fi receive_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
-        "Wi-Fi receive_rate 제목·값 영역 비중첩",
-        "Wi-Fi transmit_rate 텍스트 높이와 카드 내부 배치: 송신 속도",
-        "Wi-Fi transmit_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
-        "Wi-Fi transmit_rate 제목·값 영역 비중첩",
+        "Wi-Fi 상세 interface_name 텍스트 높이와 카드 내부 배치: 어댑터",
+        "Wi-Fi 상세 interface_name 텍스트 높이와 카드 내부 배치: Wi-Fi QA",
+        "Wi-Fi 상세 interface_name 제목·값 영역 비중첩",
+        "Wi-Fi 상세 bssid 텍스트 높이와 카드 내부 배치: BSSID",
+        "Wi-Fi 상세 bssid 텍스트 높이와 카드 내부 배치: 00:11:22:33:44:55",
+        "Wi-Fi 상세 bssid 제목·값 영역 비중첩",
+        "Wi-Fi 상세 band 텍스트 높이와 카드 내부 배치: 대역",
+        "Wi-Fi 상세 band 텍스트 높이와 카드 내부 배치: 5 GHz",
+        "Wi-Fi 상세 band 제목·값 영역 비중첩",
+        "Wi-Fi 상세 radio_type 텍스트 높이와 카드 내부 배치: 무선 규격",
+        "Wi-Fi 상세 radio_type 텍스트 높이와 카드 내부 배치: 802.11ax",
+        "Wi-Fi 상세 radio_type 제목·값 영역 비중첩",
+        "Wi-Fi 상세 receive_rate 텍스트 높이와 카드 내부 배치: 수신 속도",
+        "Wi-Fi 상세 receive_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
+        "Wi-Fi 상세 receive_rate 제목·값 영역 비중첩",
+        "Wi-Fi 상세 transmit_rate 텍스트 높이와 카드 내부 배치: 송신 속도",
+        "Wi-Fi 상세 transmit_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
+        "Wi-Fi 상세 transmit_rate 제목·값 영역 비중첩",
         "Wi-Fi 상태 카드 영역 비중첩",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 104×17, 가시 104×17)",
-        "조작부 전체 높이 및 클릭 영역: 2 (위젯 45×33, 가시 45×33)",
-        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 960×30, 가시 960×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 458×30, 가시 458×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 458×30, 가시 458×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 958×30, 가시 958×30)",
-        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 492×17, 가시 492×17)",
-        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 55×32, 가시 55×32)",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 104×17, 가시 104×17)",
-        "조작부 전체 높이 및 클릭 영역: 30 (위젯 52×32, 가시 52×32)",
-        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 94×32, 가시 94×32)",
+        "Wi-Fi 상세 정보 영역 비중첩",
+        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 97×19, 가시 97×19)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 자동 새로고침 주기(초) (위젯 58×33, 가시 58×33)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 781×30, 가시 781×30)",
+        "조작부 전체 높이 및 클릭 영역: 대역 필터 (위젯 97×30, 가시 97×30)",
+        "조작부 전체 높이 및 클릭 영역: 보안 필터 (위젯 98×30, 가시 98×30)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 정렬 (위젯 174×30, 가시 174×30)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 105×19, 가시 105×19)",
+        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 52×32, 가시 52×32)",
+        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 자동 스캔 주기(초) (위젯 65×33, 가시 65×33)",
+        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 91×33, 가시 91×33)",
         "Wi-Fi 연결 변화 로그 viewport 최소 120px (실제 190px)",
         "Wi-Fi 로그 마지막 항목까지 스크롤 접근",
-        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 242px)",
+        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 240px)",
         "Wi-Fi AP 표 마지막 행·열까지 스크롤 접근",
         "Wi-Fi 반복 펼치기 후 현재 연결 값 보존",
         "Wi-Fi 2회 접기",
-        "Wi-Fi 2회 접기",
-        "Wi-Fi 2회 접기",
-        "Wi-Fi 3회 펼치기: 연결 상세 정보",
-        "Wi-Fi 3회 펼치기: 연결 변화 로그",
-        "Wi-Fi 3회 펼치기: 필터 및 스캔 옵션",
-        "Wi-Fi interface_name 텍스트 높이와 카드 내부 배치: 어댑터",
-        "Wi-Fi interface_name 텍스트 높이와 카드 내부 배치: Wi-Fi QA",
-        "Wi-Fi interface_name 제목·값 영역 비중첩",
-        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 상태",
-        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 연결됨",
-        "Wi-Fi state 제목·값 영역 비중첩",
+        "Wi-Fi 3회 펼치기: 연결 변화 기록",
         "Wi-Fi ssid 텍스트 높이와 카드 내부 배치: SSID",
         "Wi-Fi ssid 텍스트 높이와 카드 내부 배치: QA-Lab-5G",
         "Wi-Fi ssid 제목·값 영역 비중첩",
-        "Wi-Fi bssid 텍스트 높이와 카드 내부 배치: BSSID",
-        "Wi-Fi bssid 텍스트 높이와 카드 내부 배치: 00:11:22:33:44:55",
-        "Wi-Fi bssid 제목·값 영역 비중첩",
+        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 상태",
+        "Wi-Fi state 텍스트 높이와 카드 내부 배치: 연결됨",
+        "Wi-Fi state 제목·값 영역 비중첩",
         "Wi-Fi signal 텍스트 높이와 카드 내부 배치: 신호",
         "Wi-Fi signal 텍스트 높이와 카드 내부 배치: 86% / -48 dBm · 좋음",
         "Wi-Fi signal 제목·값 영역 비중첩",
         "Wi-Fi channel 텍스트 높이와 카드 내부 배치: 채널",
         "Wi-Fi channel 텍스트 높이와 카드 내부 배치: 36",
         "Wi-Fi channel 제목·값 영역 비중첩",
-        "Wi-Fi band 텍스트 높이와 카드 내부 배치: 대역",
-        "Wi-Fi band 텍스트 높이와 카드 내부 배치: 5 GHz",
-        "Wi-Fi band 제목·값 영역 비중첩",
-        "Wi-Fi radio_type 텍스트 높이와 카드 내부 배치: 무선 규격",
-        "Wi-Fi radio_type 텍스트 높이와 카드 내부 배치: 802.11ax",
-        "Wi-Fi radio_type 제목·값 영역 비중첩",
-        "Wi-Fi receive_rate 텍스트 높이와 카드 내부 배치: 수신 속도",
-        "Wi-Fi receive_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
-        "Wi-Fi receive_rate 제목·값 영역 비중첩",
-        "Wi-Fi transmit_rate 텍스트 높이와 카드 내부 배치: 송신 속도",
-        "Wi-Fi transmit_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
-        "Wi-Fi transmit_rate 제목·값 영역 비중첩",
+        "Wi-Fi 상세 interface_name 텍스트 높이와 카드 내부 배치: 어댑터",
+        "Wi-Fi 상세 interface_name 텍스트 높이와 카드 내부 배치: Wi-Fi QA",
+        "Wi-Fi 상세 interface_name 제목·값 영역 비중첩",
+        "Wi-Fi 상세 bssid 텍스트 높이와 카드 내부 배치: BSSID",
+        "Wi-Fi 상세 bssid 텍스트 높이와 카드 내부 배치: 00:11:22:33:44:55",
+        "Wi-Fi 상세 bssid 제목·값 영역 비중첩",
+        "Wi-Fi 상세 band 텍스트 높이와 카드 내부 배치: 대역",
+        "Wi-Fi 상세 band 텍스트 높이와 카드 내부 배치: 5 GHz",
+        "Wi-Fi 상세 band 제목·값 영역 비중첩",
+        "Wi-Fi 상세 radio_type 텍스트 높이와 카드 내부 배치: 무선 규격",
+        "Wi-Fi 상세 radio_type 텍스트 높이와 카드 내부 배치: 802.11ax",
+        "Wi-Fi 상세 radio_type 제목·값 영역 비중첩",
+        "Wi-Fi 상세 receive_rate 텍스트 높이와 카드 내부 배치: 수신 속도",
+        "Wi-Fi 상세 receive_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
+        "Wi-Fi 상세 receive_rate 제목·값 영역 비중첩",
+        "Wi-Fi 상세 transmit_rate 텍스트 높이와 카드 내부 배치: 송신 속도",
+        "Wi-Fi 상세 transmit_rate 텍스트 높이와 카드 내부 배치: 1200 Mbps",
+        "Wi-Fi 상세 transmit_rate 제목·값 영역 비중첩",
         "Wi-Fi 상태 카드 영역 비중첩",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 104×17, 가시 104×17)",
-        "조작부 전체 높이 및 클릭 영역: 2 (위젯 45×33, 가시 45×33)",
-        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 960×30, 가시 960×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 458×30, 가시 458×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 458×30, 가시 458×30)",
-        "조작부 전체 높이 및 클릭 영역: NoWheelComboBox (위젯 958×30, 가시 958×30)",
-        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 492×17, 가시 492×17)",
-        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 55×32, 가시 55×32)",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 104×17, 가시 104×17)",
-        "조작부 전체 높이 및 클릭 영역: 30 (위젯 52×32, 가시 52×32)",
-        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 94×32, 가시 94×32)",
+        "Wi-Fi 상세 정보 영역 비중첩",
+        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 97×19, 가시 97×19)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 자동 새로고침 주기(초) (위젯 58×33, 가시 58×33)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 781×30, 가시 781×30)",
+        "조작부 전체 높이 및 클릭 영역: 대역 필터 (위젯 97×30, 가시 97×30)",
+        "조작부 전체 높이 및 클릭 영역: 보안 필터 (위젯 98×30, 가시 98×30)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 정렬 (위젯 174×30, 가시 174×30)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 105×19, 가시 105×19)",
+        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 52×32, 가시 52×32)",
+        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 자동 스캔 주기(초) (위젯 65×33, 가시 65×33)",
+        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 91×33, 가시 91×33)",
         "Wi-Fi 연결 변화 로그 viewport 최소 120px (실제 190px)",
         "Wi-Fi 로그 마지막 항목까지 스크롤 접근",
-        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 242px)",
+        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 240px)",
         "Wi-Fi AP 표 마지막 행·열까지 스크롤 접근",
         "Wi-Fi 반복 펼치기 후 현재 연결 값 보존",
         "Wi-Fi 작업영역 가로 잘림 없음",
@@ -932,7 +925,8 @@
         "workspacePanel",
         "pageHeader",
         "inspectorTopPanel",
-        "inspectorSupportingTools"
+        "inspectorSupportingTools",
+        "inspectorJumpCommandsCheck"
       ],
       "source_paths": [
         "app/main_window.py",
@@ -953,14 +947,14 @@
         "assets/icons/lucide/book-open.svg",
         "assets/icons/lucide/server.svg"
       ],
-      "png_sha256": "f21b3487999193bec82ebd9d3d64450190c49d3e9ceb47e359004afbf7482c4d",
+      "png_sha256": "13f89655e815e9ace8d43a0f3915c8bd5a721cc4f8d50aa435c1bf60e2df860e",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "0bf9e03ae036918a703a9c45988c38a64063814b844d632e9b6dff176c4c8744",
-        "contract_sha256": "cd7b3b4e6f4ddfe69ffe2f007c7f69a67136c0050134f0e6b5ac9556c6ec82ed",
+        "value": "9aa7c0479ce2504a5ee714844176dfc5a64e57efdbdcc03edf557a2973cba8dc",
+        "contract_sha256": "ab21d9e8616f66b8b99ed6b02753b9fb1f68c34d9fd605aac6267704ccebd989",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "3985a2d5a74a7fb4ab5547ac525aaac2335408a3dc33c05bc5d4855bbdf1ab4d",
+        "sources_sha256": "4e55cf34fa9fdedaa067033444b50bed39dd59462400c839cf1f22211e440a46",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -1002,7 +996,8 @@
           "workspacePanel",
           "pageHeader",
           "inspectorTopPanel",
-          "inspectorSupportingTools"
+          "inspectorSupportingTools",
+          "inspectorJumpCommandsCheck"
         ],
         "source_paths": [
           "app/main_window.py",
@@ -1026,8 +1021,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -1036,8 +1031,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -1046,8 +1041,8 @@
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 98487,
-            "sha256": "1f7458e1d887c72f11208b54e41c06016486c564e6d1a07d33d8aae91d8427e8"
+            "size": 105361,
+            "sha256": "b479c1cfd4ecf897499032eeaef5159fecb8c01262f7db1e19fa625fed63fd66"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -1121,7 +1116,8 @@
         "가이드 캡처 objectName 표시: workspacePanel",
         "가이드 캡처 objectName 표시: pageHeader",
         "가이드 캡처 objectName 표시: inspectorTopPanel",
-        "가이드 캡처 objectName 표시: inspectorSupportingTools"
+        "가이드 캡처 objectName 표시: inspectorSupportingTools",
+        "가이드 캡처 objectName 표시: inspectorJumpCommandsCheck"
       ]
     },
     {
@@ -1145,14 +1141,14 @@
         "netops_suite/modules/inspector/service.py",
         "netops_suite/modules/inspector_runtime/core/command_patterns.py"
       ],
-      "png_sha256": "40bab6952fbe47e874f8a13fb2ea9af9196be5c3e19f1de6e577817714f385f0",
+      "png_sha256": "db6e6976b2fb8c4ee4f548027e497f4df015fb1cf37b1e7d29c7e506890ea07e",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "8c15d075646136d913a8dd5884c23f52edd089351e0e1aeba807c6e89098e85f",
+        "value": "6b0ab1e765861ba5d32cd2b563ea8a8cac85480c274dbc7cfd79d7f7e32fe8d3",
         "contract_sha256": "dd8fd8ba67eb5660d4f57b20cd3aced0b293d41b4dac24f9496ebf07636846a7",
         "handler_sha256": "6577bde7b9deb61303ec28e3e8d82c7b4363a29551155ef50f1198f3a270d7f7",
-        "sources_sha256": "8a6a6dec82be2a7caf1dae41eef5e6223b41714425a86a3dec301fb04bde8bf4",
+        "sources_sha256": "668108e9f85b421886dff3105fc7fde1e99aa97dbb228b75fdac1b063050ad03",
         "capture_handler": {
           "name": "inspector_custom_commands",
           "source": "qa/offscreen/harness.py",
@@ -1204,8 +1200,8 @@
         "source_files": [
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -1214,18 +1210,18 @@
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 98487,
-            "sha256": "1f7458e1d887c72f11208b54e41c06016486c564e6d1a07d33d8aae91d8427e8"
+            "size": 105361,
+            "sha256": "b479c1cfd4ecf897499032eeaef5159fecb8c01262f7db1e19fa625fed63fd66"
           },
           {
             "path": "netops_suite/modules/inspector/service.py",
-            "size": 73359,
-            "sha256": "d5e924a1e9bf5f1c2eccf5c92f7d59033fcd8017fbfe2958132455311b3ecbac"
+            "size": 74644,
+            "sha256": "ed16f42a4fc8b92347914a8275c746f50258465a1946e13066b0513fa73f7448"
           },
           {
             "path": "netops_suite/modules/inspector_runtime/core/command_patterns.py",
-            "size": 9413,
-            "sha256": "4fae1453192ba9473f9f073f14b3850575c7633448d7224188d1045dc487d487"
+            "size": 9430,
+            "sha256": "141657ea46ff520e743dd8bddb06dafae1ebac6cf242af478e803a3c8d390eea"
           }
         ]
       },
@@ -1241,12 +1237,12 @@
         "검증 후 실행 미리보기 표시",
         "첫 장비 기준 변수 치환 미리보기",
         "미리보기 대상 장비 표시",
-        "조작부 전체 높이 및 클릭 영역: 직접 입력 (위젯 78×17, 가시 78×17)",
-        "조작부 전체 높이 및 클릭 영역: 명령 파일 (위젯 78×17, 가시 78×17)",
-        "조작부 전체 높이 및 클릭 영역: 실행할 명령 (위젯 904×104, 가시 904×104)",
-        "조작부 전체 높이 및 클릭 영역: 실행 미리보기 (위젯 904×84, 가시 904×84)",
-        "조작부 전체 높이 및 클릭 영역: 먼저 검증 (위젯 76×32, 가시 76×32)",
-        "조작부 전체 높이 및 클릭 영역: 실행 (위젯 68×32, 가시 68×32)",
+        "조작부 전체 높이 및 클릭 영역: 직접 입력 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 명령 파일 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 실행할 명령 (위젯 913×104, 가시 913×104)",
+        "조작부 전체 높이 및 클릭 영역: 실행 미리보기 (위젯 913×84, 가시 913×82)",
+        "조작부 전체 높이 및 클릭 영역: 먼저 검증 (위젯 72×32, 가시 72×32)",
+        "조작부 전체 높이 및 클릭 영역: 실행 (위젯 67×32, 가시 67×32)",
         "사용자 명령 영역 가로 잘림 없음",
         "사용자 명령 검증 후 창 크기 유지",
         "가이드 캡처 objectName 표시: pageHeader",
@@ -1278,14 +1274,14 @@
         "netops_suite/modules/inspector/backup_compare.py",
         "netops_suite/modules/inspector/service.py"
       ],
-      "png_sha256": "b3e99fb9cb47d4510e284fcea83af21b0c783d6dc2108485c75a8b59b74db228",
+      "png_sha256": "2ff2f897de960cdbb7623185d4441e358f4e413997f618149f4575c5b67783ff",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "0ac54513898ac76d57088215066d95b3efb8b3c5795fb614ee74c38d1f2e5632",
+        "value": "ea37c348a89bb2e06b04e1b7c317d7503956aa1ba24bac7b5f4626bc0fe7a9fe",
         "contract_sha256": "334aac2f7fa6fa398a08ec57b77853d6d876be48b7e80211df8650e96daa7814",
         "handler_sha256": "d92b7f0881fed52a5a635dfa0f1a5ca6380deb31c293f35501fa55ecadb38dae",
-        "sources_sha256": "2283bb8bb8fec80285aec512f8df9c2e234483911dbccedf53598832ab273d9c",
+        "sources_sha256": "a5df05746826b2860227c5d75951371f848112ec9475bfcd7478469e3d82f82d",
         "capture_handler": {
           "name": "inspector_run_results",
           "source": "qa/offscreen/harness.py",
@@ -1339,8 +1335,8 @@
         "source_files": [
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -1349,8 +1345,8 @@
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 98487,
-            "sha256": "1f7458e1d887c72f11208b54e41c06016486c564e6d1a07d33d8aae91d8427e8"
+            "size": 105361,
+            "sha256": "b479c1cfd4ecf897499032eeaef5159fecb8c01262f7db1e19fa625fed63fd66"
           },
           {
             "path": "netops_suite/modules/inspector/backup_compare.py",
@@ -1359,8 +1355,8 @@
           },
           {
             "path": "netops_suite/modules/inspector/service.py",
-            "size": 73359,
-            "sha256": "d5e924a1e9bf5f1c2eccf5c92f7d59033fcd8017fbfe2958132455311b3ecbac"
+            "size": 74644,
+            "sha256": "ed16f42a4fc8b92347914a8275c746f50258465a1946e13066b0513fa73f7448"
           }
         ]
       },
@@ -1372,9 +1368,9 @@
         "실패 장비를 표 맨 위에 표시",
         "실패한 장비만 다시 실행 버튼",
         "변경된 장비를 고르면 변경 내용 보기 활성",
-        "조작부 전체 높이 및 클릭 영역: inspectorRetryFailedButton (위젯 171×32, 가시 171×32)",
-        "조작부 전체 높이 및 클릭 영역: inspectorBackupDiffButton (위젯 104×32, 가시 104×32)",
-        "조작부 전체 높이 및 클릭 영역: 장비별 실행 결과 (위젯 1008×181, 가시 1008×181)",
+        "조작부 전체 높이 및 클릭 영역: inspectorRetryFailedButton (위젯 160×32, 가시 160×32)",
+        "조작부 전체 높이 및 클릭 영역: inspectorBackupDiffButton (위젯 97×32, 가시 97×32)",
+        "조작부 전체 높이 및 클릭 영역: 장비별 실행 결과 (위젯 1008×176, 가시 1008×176)",
         "가이드 캡처 objectName 표시: pageHeader",
         "가이드 캡처 objectName 표시: inspectorProgressBar",
         "가이드 캡처 objectName 표시: inspectorSummaryLabel",
@@ -1394,7 +1390,8 @@
       "expected_object_names": [
         "inventoryEditorTable",
         "inventoryEditorStatus",
-        "inventoryEditorSaveButton"
+        "inventoryEditorSaveButton",
+        "inventoryEditorJumpColumnsButton"
       ],
       "source_paths": [
         "app/ui/dialogs/inventory_editor_dialog.py",
@@ -1402,14 +1399,14 @@
         "app/ui/common/theme.py",
         "netops_suite/ui/actions.py"
       ],
-      "png_sha256": "e0e64f0a74d18860c877fcb4fa0c21c5726e591c397d1e519f6778424adf7ac1",
+      "png_sha256": "7286e06bc25c7e8e8a492e37668feb6912766c21e637eb7b47778ccf4ea3e384",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "dedb1c2de738aea213c760d0e50e2a1f363128c2fc2f3f7a40f838d2013e3393",
-        "contract_sha256": "b7133112cd5b953a9bd8f8c847edf8e7111366f52a2f8fc8beb7bd7b63eaece0",
+        "value": "ede5c6dd7ff6840eef231fab5fd5e8f49eb2054324f1f9bfcd10e81b8fa376d8",
+        "contract_sha256": "c194a05f1ef2a018c0740d9e777d9b7ce3bb6e851eb1fc1fe12c88809c399502",
         "handler_sha256": "4ff0821255423c097a2b5e8f68fb4f52087fb1cb4eb326ce5b7b900fc9f5a0fe",
-        "sources_sha256": "0dc0ebf26d25818dd208d6ee7ab538c0bb4f04ad5e203e2d61b1dd572c29e808",
+        "sources_sha256": "1f8313334da0f6ece8afac91432f4207afa4bba7df641b1085daf5b5334753a7",
         "capture_handler": {
           "name": "inspector_inventory_editor",
           "source": "qa/offscreen/harness.py",
@@ -1448,7 +1445,8 @@
         "expected_object_names": [
           "inventoryEditorTable",
           "inventoryEditorStatus",
-          "inventoryEditorSaveButton"
+          "inventoryEditorSaveButton",
+          "inventoryEditorJumpColumnsButton"
         ],
         "source_paths": [
           "app/ui/dialogs/inventory_editor_dialog.py",
@@ -1459,8 +1457,8 @@
         "source_files": [
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -1469,8 +1467,8 @@
           },
           {
             "path": "app/ui/dialogs/inventory_editor_dialog.py",
-            "size": 20170,
-            "sha256": "44acc443365741b606a96e29def7d1764ea5da91708247f19ba43e3d3a115e55"
+            "size": 24898,
+            "sha256": "6e9d1e4463a84590ec7bc9c2bd808b8d3d0f37862e0bda70123f643b6fc9d053"
           },
           {
             "path": "netops_suite/ui/actions.py",
@@ -1484,12 +1482,13 @@
         "IP 목록 붙여넣기로 행 자동 추가",
         "새 행은 위 행의 장비 종류를 따름",
         "잘못된 IP 즉시 표시",
-        "조작부 전체 높이 및 클릭 영역: 행 추가 (위젯 84×32, 가시 84×32)",
-        "조작부 전체 높이 및 클릭 영역: inventoryEditorSaveButton (위젯 100×32, 가시 100×32)",
-        "조작부 전체 높이 및 클릭 영역: inventoryEditorTable (위젯 1248×597, 가시 1248×597)",
+        "조작부 전체 높이 및 클릭 영역: 행 추가 (위젯 81×32, 가시 81×32)",
+        "조작부 전체 높이 및 클릭 영역: inventoryEditorSaveButton (위젯 94×32, 가시 94×32)",
+        "조작부 전체 높이 및 클릭 영역: inventoryEditorTable (위젯 1248×591, 가시 1248×591)",
         "가이드 캡처 objectName 표시: inventoryEditorTable",
         "가이드 캡처 objectName 표시: inventoryEditorStatus",
-        "가이드 캡처 objectName 표시: inventoryEditorSaveButton"
+        "가이드 캡처 objectName 표시: inventoryEditorSaveButton",
+        "가이드 캡처 objectName 표시: inventoryEditorJumpColumnsButton"
       ]
     },
     {
@@ -1518,14 +1517,14 @@
         "app/ui/common/disclosure.py",
         "netops_suite/modules/inspector/extraction_suggest.py"
       ],
-      "png_sha256": "aba51e2554028a59a808eb03b4fcf8ff3d7450dd32ed2de14560de5691f93989",
+      "png_sha256": "a84bbe59e971e95c99e984366afb1115212a9266669d37550ea417a43fc661c6",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "4fc55e177f9fa85da84f11c5b820edfd1b8942073d010a1a50344d0f07b826d1",
+        "value": "4b3e572770c906fc7a48dcb113d93daebf2aab0358c73728c9f9f8720444da55",
         "contract_sha256": "6c720423406a3323689c4219416c490053fb68f26bff97a4e5e7d8d0eaf8851e",
         "handler_sha256": "bee93e87db1acf41d69eec95cdfd14ad98f9810ad846adb8515530a8d8f6d02b",
-        "sources_sha256": "13cd8e62f67847ccbe6b7b8a4ba6621fb91c397f4107ffa075f7c674f0874e4e",
+        "sources_sha256": "36ecb55afbdecba6d2325a0c1f738d133b25e484631a2f08607ecb9cfcfee425",
         "capture_handler": {
           "name": "inspector_profile_trial",
           "source": "qa/offscreen/harness.py",
@@ -1587,8 +1586,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -1607,13 +1606,13 @@
           },
           {
             "path": "netops_suite/modules/inspector/service.py",
-            "size": 73359,
-            "sha256": "d5e924a1e9bf5f1c2eccf5c92f7d59033fcd8017fbfe2958132455311b3ecbac"
+            "size": 74644,
+            "sha256": "ed16f42a4fc8b92347914a8275c746f50258465a1946e13066b0513fa73f7448"
           },
           {
             "path": "netops_suite/modules/inspector_runtime/core/ssh_diagnostics.py",
-            "size": 8932,
-            "sha256": "eae56a047782240a298eb11d13d9ca874bab7902f00ea5f18399a55b3e82e494"
+            "size": 9967,
+            "sha256": "50e1823361d2ce6bb08133c3cb7bf0a147a1e85f64ec9c9d730016191d6a97bd"
           },
           {
             "path": "netops_suite/modules/inspector_runtime/vendors/base.py",
@@ -1627,10 +1626,10 @@
         "장비 시험 출력으로 출력 예시 채움",
         "장비 시험 결과에 Excel 컬럼 값 표시",
         "장비 시험 비밀번호 가림",
-        "조작부 전체 높이 및 클릭 영역: profileTrialIpEdit (위젯 1127×30, 가시 1127×30)",
-        "조작부 전체 높이 및 클릭 영역: profileTrialProbeButton (위젯 103×32, 가시 103×32)",
-        "조작부 전체 높이 및 클릭 영역: profileTrialRunButton (위젯 76×32, 가시 76×32)",
-        "조작부 전체 높이 및 클릭 영역: 장비 시험 결과 (위젯 490×295, 가시 490×295)",
+        "조작부 전체 높이 및 클릭 영역: profileTrialIpEdit (위젯 1131×30, 가시 1131×30)",
+        "조작부 전체 높이 및 클릭 영역: profileTrialProbeButton (위젯 100×32, 가시 100×32)",
+        "조작부 전체 높이 및 클릭 영역: profileTrialRunButton (위젯 72×32, 가시 72×32)",
+        "조작부 전체 높이 및 클릭 영역: 장비 시험 결과 (위젯 490×285, 가시 490×285)",
         "가이드 캡처 objectName 표시: profileTrialTab",
         "가이드 캡처 objectName 표시: profileTrialIpEdit",
         "가이드 캡처 objectName 표시: profileTrialRunButton",
@@ -1661,14 +1660,14 @@
         "app/ui/common/disclosure.py",
         "netops_suite/modules/inspector/extraction_suggest.py"
       ],
-      "png_sha256": "0db76cc67e93c0dffb8deb7a8dd08f4ec1b5687c96babb8092265814c3938d17",
+      "png_sha256": "6e3d87726fdb6d6586b0a8d7efeac2af5f6bf781a94af875086e764da1e6925a",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "52da9700fd062dd419525c296d1a5e8edf9ea0aef4f5bff940262632bb929287",
+        "value": "a43369cc45404923ee462a2addb9ac5043348b2fac6612410ad36d49ba804dc3",
         "contract_sha256": "b9174d7bda373357f46e580eb16e6db8fbbd1a07302866d3d005abf9701cbcec",
         "handler_sha256": "1c0c7b70b039b1b2836a6a90e0964374401843553ca87ce290ee9f41c746d4af",
-        "sources_sha256": "37bf241f5737bffc8b9043f911c0bfa2422f5978b7b96b69578de122c5a2e038",
+        "sources_sha256": "02883b466c26b093834c029da441a53a100019e9810a008526ec3c87a0d39302",
         "capture_handler": {
           "name": "inspector_profile_columns",
           "source": "qa/offscreen/harness.py",
@@ -1726,8 +1725,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -1753,9 +1752,9 @@
         "드래그한 값으로 추출 규칙 자동 생성",
         "추출 규칙 세부 설정은 기본으로 접힘",
         "다음 단계 안내",
-        "조작부 전체 높이 및 클릭 영역: 명령 출력에서 값 고르기 (위젯 874×384, 가시 874×384)",
-        "조작부 전체 높이 및 클릭 영역: profileColumnPickButton (위젯 168×32, 가시 168×32)",
-        "조작부 전체 높이 및 클릭 영역: 메모리(KB) (위젯 784×30, 가시 784×30)",
+        "조작부 전체 높이 및 클릭 영역: 명령 출력에서 값 고르기 (위젯 874×391, 가시 874×391)",
+        "조작부 전체 높이 및 클릭 영역: profileColumnPickButton (위젯 156×32, 가시 156×32)",
+        "조작부 전체 높이 및 클릭 영역: 메모리(KB) (위젯 786×30, 가시 786×30)",
         "가이드 캡처 objectName 표시: profileColumnTab",
         "가이드 캡처 objectName 표시: profileColumnOutputView",
         "가이드 캡처 objectName 표시: profileColumnPickButton",
@@ -1797,14 +1796,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "cc44abd270133e1ef7c87abada551d0a4a410ad0b6b65cb2e30f6bfa5f3c0aa6",
+      "png_sha256": "1fc3ac01f352f28618b05f39c9c51f190c737eba1fa56ba23662c4afee434298",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "c04f5b8269d8f5bcf0d70181643e1d96536b8349fee408e3f0fa8b5277a59660",
+        "value": "f926b311df20f7c87b53705f12335f5d8b6c7598aaf8a95b73d5fed5698841a4",
         "contract_sha256": "28e2ab76d4fd3f5292572ae4a801c59131e79e58c0b93bf77a47448306f85485",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "effc4b399d61b53e98fb7421ae4a71523c14142be6a29144087b23f58ee0e49a",
+        "sources_sha256": "74ef903798c339899e4e1078fa3d2f5b1cc7c609ea810e50dc290dc6e812675f",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -1869,8 +1868,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -1879,8 +1878,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -1994,14 +1993,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "2637d2e3477f5747df07d242c5be4cbb815395ce25caac8b6392d57fa9dee94c",
+      "png_sha256": "9e35b6525e4d8394dbf4d4aabc53df25856f569b3b4ac986d3431d2a0dd42053",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "96e03b646659b2521bb117cc31df9fcab445e09df93cfc539e32af9f69c9d0e2",
+        "value": "353268342b718d8ae5787456791acb8d6793b9eace1c41e101fcbb75b1435236",
         "contract_sha256": "c4bb5c84a454a4f2f74835c7718fa4ee387042f3cbcb38744c21b33d72601c43",
         "handler_sha256": "322c3562ccd21e0f326bf8c1f1f8e9d6856807351b3557142aa1dffbe4ca40de",
-        "sources_sha256": "d84254d4564d3df204ba21d8266bf3cb41288dc5ace07ba036bb2e03d10b2558",
+        "sources_sha256": "7902776d7714f123a8b31a9610af4464a746ded80d78ea363647bb1d524d19ae",
         "capture_handler": {
           "name": "settings_storage",
           "source": "qa/offscreen/harness.py",
@@ -2064,8 +2063,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -2074,8 +2073,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/common/ux.py",
@@ -2183,14 +2182,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "e9e1cd2f3ac0c686bce4be20752c6581d76ed07d50df899ebc5e747723990151",
+      "png_sha256": "bde8d259493c16a44f563b62b0618a520b16fb1e431cf5225b0381cad82eb913",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "c652f26eb75085a671d0e10e6ce887b9d56abf0112a120f98bf6892a89fa59a9",
+        "value": "9c005fca807cde1508d5b635f298a314d830f317f13146979a3b8df28695db42",
         "contract_sha256": "2a96152ccd67b615179630c8b5ba7b4ed6c26984cc9c457b8bc607d93ef6d3ef",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "c739f687bcab8c2e77563f47406be1aa6ebe458d7e91e65e52e05db24e598c40",
+        "sources_sha256": "a19d7296b676643cb8b759242c52eebe99ccb1c06d9f1a4f63b0951efb9d5278",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -2250,8 +2249,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -2260,8 +2259,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/home.py",
@@ -2358,14 +2357,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "d9a1d3d932c645cddc09bb84d79d0c42b8d832f09379e058b3ae74c4b95cb0b7",
+      "png_sha256": "96ac3df489bd135a96db8ef4e876565d38b1ee4c441edeed900641b8b33f7fc6",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "35d7c1914f89de4ea98b2454ba261044fdb313fa5574d136755b4459e33047d8",
+        "value": "1774042197948036507003722d7b1bdffea67a8bae6a8916c51ad23029d81275",
         "contract_sha256": "d340b6de95a717639cf573a7bdf9d129101a67157c37acf0521e2a58f5ece03c",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "da5353c051f1d5135652cfd12fe04f16c0bcabb57ee2fd7a0d8ab2f0673d367a",
+        "sources_sha256": "0d43f36a263e47f8cb23bad2b379634e85027d23889b7ff87d4825c811df9f36",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -2428,8 +2427,8 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/disclosure.py",
@@ -2438,8 +2437,8 @@
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "app/ui/tabs/diagnostics/ftp.py",
@@ -2549,14 +2548,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "4445f38a04c5507081e1f128e67638e9f46712cbf2c1467fb2ff73555e3ec4ba",
+      "png_sha256": "00df6d97a2e58e019d9461abb6be01bc36fd95185c97bb808ba0f15fb757c8f6",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "53d9ed4d57a7aa566b0a298e414569f37e80a2cfeca936c95ae0408d6637d8a6",
+        "value": "74de35e8b66ad266f4c7fc6c62a5293fd784d664fe3ee5fee7e1ea6af3fd53c7",
         "contract_sha256": "d49b374db76ae18b79ff948a911719ad50b4b5835fefd803c7315da3544b0eb8",
         "handler_sha256": "5cddeb00bd5a88316a63d18fc1fd736cc15471ce83146b4f703ea2eb2bb568de",
-        "sources_sha256": "730d4d6221d7b2ad6bca2abfbaaf22b4adf9b4df6308f6bc3cccc96d6f666be6",
+        "sources_sha256": "786aff2873e2098861d0d146dcd345dc4c4eab5af976aea282d3d1719adcdfb7",
         "capture_handler": {
           "name": "context_help",
           "source": "qa/offscreen/harness.py",
@@ -2623,13 +2622,13 @@
           },
           {
             "path": "app/main_window.py",
-            "size": 60331,
-            "sha256": "89ea4e36250c11e292f43892d0ca50ba2732d8471e4dd6e8808e23bcc8de4e50"
+            "size": 60386,
+            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11013,
-            "sha256": "e7c94bf2dd758682e053b69f0722195fdb1a1e4946941c74be5062f257fb7b3d"
+            "size": 11444,
+            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
           },
           {
             "path": "assets/icons/lucide/activity.svg",

@@ -1,0 +1,838 @@
+"""Devices reached from a firewall/server CLI (jump host) instead of directly."""
+from __future__ import annotations
+
+import functools
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from netops_suite.modules.inspector import InspectorService
+
+with InspectorService()._runtime_import_path():
+    import core.inspector as inspector_module
+    from core.jump_host import (
+        JumpedDeviceHandler,
+        JumpHostError,
+        JumpHostLogins,
+        JumpHostSession,
+        JumpHostSpec,
+        check_hop_command_pattern,
+        jump_spec_from_device,
+        render_hop_commands,
+        split_jump_commands,
+        resolve_jump_columns,
+    )
+    from core.ssh_diagnostics import action_hint
+    from core.validator import validate_dataframe
+
+
+class FakeSwitch:
+    def __init__(self, name: str, password: str = "sw-pass", enable_password: str = "en-pass"):
+        self.name = name
+        self.password = password
+        self.enable_password = enable_password
+
+
+class FakeFirewallShell:
+    """A firewall CLI that can ssh to switches on its management network."""
+
+    MODE_PROMPTS = {"global": "FW01 (global) # ", "root": "root@fw:~# "}
+
+    def __init__(self, switches: dict[str, FakeSwitch], prompt: str = "FW01# "):
+        self.switches = switches
+        self.base = prompt
+        self.mode = "base"
+        self.out: list[str] = ["Welcome to FW01\r\n", prompt]
+        self.closed = False
+        self.state = "firewall"
+        self.target: FakeSwitch | None = None
+        self.password_tries = 0
+        self.sent: list[str] = []
+        self.commands_on: dict[str, list[str]] = {}
+        self._pending = ""
+
+    @property
+    def prompt(self) -> str:
+        return self.MODE_PROMPTS.get(self.mode, self.base)
+
+    # paramiko Channel surface ---------------------------------------------
+    def settimeout(self, _value):
+        pass
+
+    def recv_ready(self) -> bool:
+        return bool(self.out)
+
+    def recv(self, _size: int) -> bytes:
+        data, self.out = "".join(self.out), []
+        return data.encode("utf-8")
+
+    def exit_status_ready(self) -> bool:
+        return self.closed
+
+    def close(self) -> None:
+        self.closed = True
+
+    def send(self, text: str) -> int:
+        self.sent.append(text)
+        self._pending += text
+        while "\n" in self._pending or "\x03" in self._pending:
+            if self._pending.startswith("\x03"):
+                self._pending = self._pending[1:]
+                self.state = "firewall"
+                self.out.append("^C\r\n" + self.prompt)
+                continue
+            line, self._pending = self._pending.split("\n", 1)
+            self._line(line.strip())
+        return len(text)
+
+    # behaviour --------------------------------------------------------------
+    def _switch_prompt(self, mode: str) -> str:
+        assert self.target is not None
+        return f"{self.target.name}{mode}"
+
+    def _line(self, line: str) -> None:
+        if self.state == "firewall":
+            if line.startswith("ssh "):
+                ip = line.split()[-1].split("@")[-1]
+                self.out.append(line + "\r\n")
+                switch = self.switches.get(ip)
+                if switch is None:
+                    self.out.append(f"ssh: connect to host {ip} port 22: Connection refused\r\n{self.prompt}")
+                    return
+                self.target = switch
+                self.password_tries = 0
+                self.state = "password"
+                self.out.append(f"{line.split()[-1]}'s password: ")
+            elif line == "exit":
+                self.closed = True
+            elif line == "config global":
+                self.mode = "global"
+                self.out.append(line + "\r\n" + self.prompt)
+            elif line == "end":
+                self.mode = "base"
+                self.out.append(line + "\r\n" + self.prompt)
+            elif line == "sudo -i":
+                self.state = "fw_password"
+                self.out.append(line + "\r\n[sudo] password for fwadmin: ")
+            elif line.startswith("bogus"):
+                self.out.append(f"{line}\r\n% Unknown command: {line}\r\n{self.prompt}")
+            elif line == "reboot":
+                self.out.append(line + "\r\nThe system will reboot. Do you want to continue? (y/n) ")
+            elif line:
+                self.out.append(line + "\r\n" + self.prompt)
+            else:
+                self.out.append("\r\n" + self.prompt)
+        elif self.state == "fw_password":
+            if line == "fw-pass":
+                self.state = "firewall"
+                self.mode = "root"
+                self.out.append("\r\n" + self.prompt)
+            else:
+                self.out.append("\r\nSorry, try again.\r\n[sudo] password for fwadmin: ")
+        elif self.state == "password":
+            assert self.target is not None
+            if line == self.target.password:
+                self.state = "user"
+                self.out.append(f"\r\nLast login: today\r\n{self._switch_prompt('>')}")
+            else:
+                self.password_tries += 1
+                self.out.append(f"\r\nPermission denied, please try again.\r\n{self.target.name}'s password: ")
+        elif self.state == "enable_password":
+            self.state = "enable" if line == self.target.enable_password else "user"
+            self.out.append("\r\n" + self._switch_prompt("#" if self.state == "enable" else ">"))
+        else:
+            assert self.target is not None
+            self.commands_on.setdefault(self.target.name, []).append(line)
+            mode = "#" if self.state == "enable" else ">"
+            if line == "enable":
+                self.state = "enable_password"
+                self.out.append(line + "\r\nPassword: ")
+            elif line in {"exit", "logout"}:
+                self.state = "firewall"
+                self.target = None
+                self.out.append(line + "\r\nConnection to switch closed.\r\n" + self.prompt)
+            elif line == "show version":
+                self.out.append(
+                    f"{line}\r\nCisco IOS Software, Version 15.2(7)E\r\n{self.target.name} uptime is 5 weeks\r\n"
+                    + self._switch_prompt(mode)
+                )
+            else:
+                self.out.append(f"{line}\r\n" + self._switch_prompt(mode))
+
+
+class FakeClient:
+    def __init__(self, shell: FakeFirewallShell, log: list[dict]):
+        self.shell = shell
+        self.log = log
+
+    def connect(self, **kwargs):
+        self.log.append(kwargs)
+        if kwargs["password"] != "fw-pass":
+            raise RuntimeError("Authentication failed.")
+
+    def invoke_shell(self, **_kwargs):
+        return self.shell
+
+    def close(self):
+        pass
+
+
+def _session(shell: FakeFirewallShell, connects: list[dict] | None = None, **spec_overrides) -> JumpHostSession:
+    spec = JumpHostSpec(**{"host": "192.0.2.1", "username": "fwadmin", "password": "fw-pass", **spec_overrides})
+    log = connects if connects is not None else []
+    session = JumpHostSession(spec, timeout=2, client_factory=lambda _device, _log: FakeClient(shell, log))
+    session.poll_interval = 0.01
+    return session
+
+
+FAST_HANDLER = {"initial_delay": 0, "command_delay": 0, "read_delay": 0.01}
+
+
+def _device(ip: str = "10.0.0.5", **overrides) -> dict:
+    return {
+        "ip": ip, "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+        "username": "admin", "password": "sw-pass", "enable_password": "en-pass",
+        "jump_host": "192.0.2.1", "jump_command": "ssh {username}@{ip}", "jump_exit_command": "exit",
+        **overrides,
+    }
+
+
+# -- inventory columns -------------------------------------------------------
+
+
+def test_hop_command_is_never_guessed():
+    with pytest.raises(JumpHostError, match="경유 접속 명령이 비어 있습니다") as exc:
+        render_hop_commands("", _device())
+    assert not exc.value.retryable
+
+
+def test_jump_command_pattern_placeholders_are_checked():
+    assert render_hop_commands("execute ssh {username}@{ip}", _device()) == ["execute ssh admin@10.0.0.5"]
+    assert render_hop_commands("ssh -l {username} -p {port} {ip}", _device()) == ["ssh -l admin -p 22 10.0.0.5"]
+    assert render_hop_commands("telnet 10.0.0.5", _device()) == ["telnet 10.0.0.5"]
+    assert render_hop_commands("config vdom; edit {username}\nexecute ssh {ip}", _device()) == [
+        "config vdom", "edit admin", "execute ssh 10.0.0.5",
+    ]
+    assert "{password}" in check_hop_command_pattern("enable; ssh {password}@{ip}")
+    assert check_hop_command_pattern("config global; ssh admin@10.0.0.5", "10.0.0.5") == ""
+    assert "{password}" in check_hop_command_pattern("ssh {password}@{ip}")
+    assert check_hop_command_pattern("ssh admin@10.0.0.5", "10.0.0.5") == ""
+    assert "{ip}" in check_hop_command_pattern("ssh admin@10.0.0.5", "10.0.0.6")
+    with pytest.raises(JumpHostError):
+        render_hop_commands("ssh {ip", _device())
+
+
+def test_several_commands_are_split_on_semicolons_and_line_breaks():
+    assert split_jump_commands(" config global ;ssh {ip}\r\n\n end ;; ") == ["config global", "ssh {ip}", "end"]
+    assert split_jump_commands(";") == []
+    assert resolve_jump_columns([_device(jump_username="u", jump_command=" ; ")])[0].endswith(
+        "(예: ssh {username}@{ip})."
+    )
+
+
+def test_jump_account_is_taken_from_the_jump_host_row():
+    firewall = {"ip": "192.0.2.1", "vendor": "axgate", "os": "axgate", "connection_type": "ssh",
+                "port": 2222, "username": "fwadmin", "password": "fw-pass", "legacy_ssh": "FALSE"}
+    behind = _device()
+    own_account = _device("10.0.0.6", jump_username="other", jump_password="secret")
+    assert resolve_jump_columns([firewall, behind, own_account]) == []
+    spec = jump_spec_from_device(behind)
+    assert (spec.host, spec.port, spec.username, spec.password) == ("192.0.2.1", 2222, "fwadmin", "fw-pass")
+    assert spec.legacy_ssh == "FALSE"
+    assert jump_spec_from_device(own_account).username == "other"
+    assert jump_spec_from_device(firewall) is None
+
+
+@pytest.mark.parametrize(
+    ("row", "message"),
+    [
+        (_device(jump_host="fw01"), "IP 형식"),
+        (_device(jump_host="10.0.0.5"), "자기 자신"),
+        (_device(jump_port="99999", jump_username="u"), "jump_port"),
+        (_device(), "계정을 찾을 수 없습니다"),
+        (_device(jump_username="u", jump_command="ssh {user}@{ip}"), "{user}"),
+        (_device(jump_username="u", jump_command=""), "들어갈 명령이 없습니다"),
+        (_device(jump_username="u", jump_exit_command=float("nan")), "나올 명령이 없습니다"),
+        (_device(jump_username="u", legacy_ssh="TRUE"), "legacy_ssh"),
+    ],
+)
+def test_invalid_jump_columns_are_reported(row, message):
+    problems = resolve_jump_columns([row])
+    assert len(problems) == 1 and message in problems[0]
+
+
+def test_chained_jump_hosts_are_rejected():
+    firewall = _device("192.0.2.1", jump_host="192.0.2.254", jump_username="u")
+    problems = resolve_jump_columns([firewall, _device()])
+    assert any("한 단계" in problem for problem in problems)
+
+
+def test_validator_fills_jump_account_and_keeps_devices_without_jump_host():
+    df = pd.DataFrame([
+        {"ip": "192.0.2.1", "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+         "username": "fwadmin", "password": 1234.0},
+        {"ip": "10.0.0.5", "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+         "username": "admin", "password": "sw-pass", "Jump Host": "192.0.2.1",
+         "jump_command": "ssh {username}@{ip}", "jump_exit_command": "exit"},
+    ])
+    rows = validate_dataframe(df).to_dict("records")
+    assert rows[1]["jump_username"] == "fwadmin"
+    assert rows[1]["jump_password"] == "1234"
+    assert jump_spec_from_device(rows[0]) is None
+
+
+def test_validator_lists_jump_problems_with_device_errors():
+    df = pd.DataFrame([
+        {"ip": "10.0.0.5", "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+         "password": "x", "jump_host": "192.0.2.1"},
+    ])
+    with pytest.raises(Exception, match="계정을 찾을 수 없습니다"):
+        validate_dataframe(df)
+
+
+# -- the jump host session ---------------------------------------------------
+
+
+def test_device_is_inspected_through_the_jump_host_and_returns_to_its_prompt():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    handler = JumpedDeviceHandler(_device(), session, timeout=2, handler_config=FAST_HANDLER)
+    handler.connect()
+    assert handler.prompt == "SW5>"
+    handler.enable()
+    output = handler.send_command("show version")
+    handler.disconnect()
+
+    assert "Version 15.2(7)E" in output
+    assert "show version" not in output and "SW5#" not in output
+    assert [line for line in shell.commands_on["SW5"] if line][:3] == ["enable", "terminal length 0", "show version"]
+    assert shell.state == "firewall" and not shell.closed
+    assert session.connected
+    assert "ssh admin@10.0.0.5\n" in shell.sent
+
+
+def test_one_jump_session_serves_devices_one_after_another():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5"), "10.0.0.6": FakeSwitch("SW6")})
+    connects: list[dict] = []
+    session = _session(shell, connects)
+    for ip in ("10.0.0.5", "10.0.0.6"):
+        handler = JumpedDeviceHandler(_device(ip), session, timeout=2, handler_config=FAST_HANDLER)
+        handler.connect()
+        handler.send_command("show version")
+        handler.disconnect()
+    assert len(connects) == 1
+    assert set(shell.commands_on) == {"SW5", "SW6"}
+
+
+def test_unreachable_device_reports_the_jump_host_reply_and_keeps_the_session():
+    shell = FakeFirewallShell({})
+    session = _session(shell)
+    with pytest.raises(JumpHostError, match="Connection refused") as exc:
+        session.open_hop(_device("10.0.0.9"))
+    assert exc.value.retryable
+    assert session.connected and shell.state == "firewall"
+    assert "jump_command" in action_hint(str(exc.value))
+
+
+def test_wrong_device_password_stops_without_retry_and_aborts_the_ssh():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    with pytest.raises(JumpHostError, match="경유 접속 로그인 실패") as exc:
+        session.open_hop(_device(password="wrong"))
+    assert not exc.value.retryable
+    assert "\x03" in shell.sent
+    assert shell.state == "firewall" and session.connected
+    assert "username·password" in action_hint(str(exc.value))
+    assert "wrong" not in str(exc.value)
+
+
+def test_wrong_jump_host_password_fails_every_device_at_once():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    connects: list[dict] = []
+    session = _session(shell, connects, password="bad")
+    for _ in range(2):
+        with pytest.raises(JumpHostError, match="경유 장비 192.0.2.1 SSH 인증 실패") as exc:
+            session.open_hop(_device())
+        assert not exc.value.retryable
+    assert len(connects) == 1
+
+
+def test_leaving_the_device_never_logs_out_of_the_jump_host():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    session.open_hop(_device())
+    assert session.close_hop("exit", "SW5>")
+    assert [text for text in shell.sent if text.startswith("exit")] == ["exit\n"]
+    assert not shell.closed
+
+
+def test_each_device_uses_its_own_commands_on_one_jump_session():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5"), "10.0.0.6": FakeSwitch("SW6")})
+    session = _session(shell)
+    first = _device("10.0.0.5", jump_command="ssh {username}@{ip}", jump_exit_command="exit")
+    second = _device("10.0.0.6", jump_command="ssh admin@10.0.0.6", jump_exit_command="logout")
+    for device in (first, second):
+        handler = JumpedDeviceHandler(device, session, timeout=2, handler_config=FAST_HANDLER)
+        handler.connect()
+        handler.send_command("show version")
+        handler.disconnect()
+    assert "ssh admin@10.0.0.5\n" in shell.sent and "ssh admin@10.0.0.6\n" in shell.sent
+    assert shell.commands_on["SW5"][-1] == "exit"
+    assert shell.commands_on["SW6"][-1] == "logout"
+    assert "exit\n" not in shell.sent[shell.sent.index("ssh admin@10.0.0.6\n"):]
+    assert session.connected and shell.state == "firewall"
+
+
+def test_exit_command_the_device_ignores_reopens_the_jump_session():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    session.open_hop(_device())
+    assert not session.close_hop("quit", "SW5>")
+    assert shell.commands_on["SW5"] == ["quit", "quit", "quit"]
+    assert not session.connected  # reconnects for the next device
+
+
+def test_preparation_commands_run_on_the_jump_host_before_connecting():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5"), "10.0.0.6": FakeSwitch("SW6")})
+    connects: list[dict] = []
+    session = _session(shell, connects)
+    for ip in ("10.0.0.5", "10.0.0.6"):
+        device = _device(ip, jump_command="config global; ssh {username}@{ip}", jump_exit_command="exit; end")
+        handler = JumpedDeviceHandler(device, session, timeout=2, handler_config=FAST_HANDLER)
+        handler.connect()
+        assert handler.prompt == f"SW{ip[-1]}>"
+        handler.send_command("show version")
+        handler.disconnect()
+        assert shell.mode == "base" and session.connected
+    assert [text for text in shell.sent if text.strip() in {"config global", "end"}] == [
+        "config global\n", "end\n", "config global\n", "end\n",
+    ]
+    assert len(connects) == 1
+
+
+def test_jump_host_password_question_in_preparation_gets_the_jump_password():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    session.open_hop(_device(jump_command="sudo -i\nssh {username}@{ip}"))
+    assert "fw-pass\n" in shell.sent and "sw-pass\n" in shell.sent
+    assert shell.sent.index("fw-pass\n") < shell.sent.index("sw-pass\n")
+    assert session.hop_prompt == "SW5>"
+
+
+def test_exit_without_putting_the_jump_host_back_reopens_the_session():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    session.open_hop(_device(jump_command="config global; ssh {username}@{ip}"))
+    assert not session.close_hop("exit", "SW5>")
+    assert shell.mode == "global"  # nothing the user did not write was typed
+    assert not session.connected
+
+
+def test_exit_commands_stop_once_the_jump_host_prompt_is_back():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    session.open_hop(_device())
+    assert session.close_hop("exit; exit; logout", "SW5>")
+    assert [text for text in shell.sent if text in {"exit\n", "logout\n"}] == ["exit\n"]
+    assert not shell.closed and session.connected
+
+
+@pytest.mark.parametrize(
+    ("steps", "reason"),
+    [
+        ("bogus mode", "받아들이지 않았습니다"),
+        ("reboot", "질문을 했습니다"),
+    ],
+)
+def test_failed_preparation_stops_the_device_and_reopens_the_session(steps, reason):
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session = _session(shell)
+    with pytest.raises(JumpHostError, match=reason) as exc:
+        session.open_hop(_device(jump_command=f"config global; {steps}; ssh {{username}}@{{ip}}"))
+    assert "준비 명령" in str(exc.value) and not exc.value.retryable
+    assert not any(text.startswith("ssh ") for text in shell.sent)
+    assert not session.connected
+    assert "준비 명령" in action_hint(str(exc.value))
+
+
+def test_unreachable_device_after_preparation_reopens_the_session():
+    shell = FakeFirewallShell({})
+    session = _session(shell)
+    with pytest.raises(JumpHostError, match="Connection refused"):
+        session.open_hop(_device("10.0.0.9", jump_command="config global; ssh {username}@{ip}"))
+    assert not session.connected
+
+
+def test_jump_session_closed_by_the_firewall_is_reopened():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    connects: list[dict] = []
+    session = _session(shell, connects)
+    session.open_hop(_device())
+    session.close_hop("exit", "SW5>")
+    shell.closed = True
+    replacement = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})
+    session._client_factory = lambda _device, _log: FakeClient(replacement, connects)
+    session.open_hop(_device())
+    assert len(connects) == 2
+
+
+# -- the inspector -------------------------------------------------------------
+
+
+def test_devices_behind_a_jump_host_run_in_one_group_after_the_jump_host(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    inspector = inspector_module.NetworkInspector("r.xlsx", inspection_only=True, max_workers=4)
+    inspector.load_devices([
+        _device("10.0.0.5"),
+        {"ip": "192.0.2.50", "vendor": "cisco", "os": "ios"},
+        {"ip": "192.0.2.1", "vendor": "cisco", "os": "ios"},
+        _device("10.0.0.6"),
+        _device("10.1.0.5", jump_host="192.0.2.2"),
+    ])
+    groups = [[device["ip"] for device in group] for group in inspector._device_groups()]
+    assert groups == [["192.0.2.1", "10.0.0.5", "10.0.0.6"], ["192.0.2.50"], ["10.1.0.5"]]
+
+
+def test_inspection_runs_through_the_jump_host_end_to_end(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5"), "10.0.0.6": FakeSwitch("SW6")})
+    connects: list[dict] = []
+    monkeypatch.setattr(
+        inspector_module,
+        "JumpHostSession",
+        functools.partial(JumpHostSession, client_factory=lambda _device, _log: FakeClient(shell, connects)),
+    )
+    monkeypatch.setattr(
+        inspector_module,
+        "JumpedDeviceHandler",
+        functools.partial(JumpedDeviceHandler, handler_config=FAST_HANDLER),
+    )
+    tcping_targets: list[str] = []
+    inspector = inspector_module.NetworkInspector(
+        "r.xlsx", inspection_only=True, max_workers=4, max_retries=1, timeout=2
+    )
+    monkeypatch.setattr(inspector, "_test_tcping", lambda ip, *_: tcping_targets.append(ip) or True)
+    monkeypatch.setattr(inspector, "_get_device_commands", lambda *_a, **_k: ["show version"])
+    monkeypatch.setattr(
+        inspector,
+        "_parse_command_output",
+        lambda _v, _o, _c, output, *_a, **_k: {"Version": output.splitlines()[0]},
+    )
+    behind = [
+        _device("10.0.0.5", jump_username="fwadmin", jump_password="fw-pass"),
+        _device("10.0.0.6", jump_username="fwadmin", jump_password="fw-pass"),
+        _device("10.0.0.9", jump_username="fwadmin", jump_password="fw-pass"),
+    ]
+    inspector.load_devices(behind)
+    inspector.inspect_devices()
+
+    by_ip = {result["ip"]: result for result in inspector.results}
+    assert by_ip["10.0.0.5"]["status"] == "success"
+    assert "Version 15.2(7)E" in by_ip["10.0.0.5"]["inspection_results"]["Version"]
+    assert by_ip["10.0.0.6"]["status"] == "success"
+    assert by_ip["10.0.0.9"]["status"] == "error"
+    assert "Connection refused" in by_ip["10.0.0.9"]["error_message"]
+    assert tcping_targets == []
+    assert len(connects) == 1
+    assert shell.closed  # the group closed its jump host session at the end
+
+    # No jump host log: each device's log holds its side of the jump host.
+    session_logs = tmp_path / "session_logs"
+    assert not list(session_logs.rglob("jump_*.log"))
+    first = _device_log(session_logs, "10.0.0.5")
+    second = _device_log(session_logs, "10.0.0.6")
+    failed = _device_log(session_logs, "10.0.0.9")
+    assert "[경유 장비 192.0.2.1] 접속 완료" in first  # the sign-in happened for the first device
+    assert "[경유 장비 192.0.2.1] 10.0.0.5 접속 명령" in first and "10.0.0.6 접속 명령" not in first
+    assert "[경유 장비 192.0.2.1] 10.0.0.6 접속 명령" in second and "Version 15.2(7)E" in second
+    assert "장비 종료, 경유 장비로 복귀" in second
+    assert "Connection refused" in failed
+    for text in (first, second, failed):
+        assert "fw-pass" not in text and "sw-pass" not in text
+
+
+def _device_log(session_logs: Path, ip: str) -> str:
+    logs = list(session_logs.rglob(f"{ip}_*.log"))
+    assert len(logs) == 1, logs
+    return logs[0].read_text(encoding="utf-8")
+
+
+def test_devices_behind_a_jump_host_are_shared_among_its_sessions(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    inspector = inspector_module.NetworkInspector(
+        "r.xlsx", inspection_only=True, max_workers=8, jump_sessions_per_host=2
+    )
+    inspector.load_devices([
+        _device("10.0.0.5"),
+        {"ip": "192.0.2.50", "vendor": "cisco", "os": "ios"},
+        _device("10.0.0.6"),
+        {"ip": "192.0.2.1", "vendor": "cisco", "os": "ios"},
+        _device("10.0.0.7"),
+        _device("10.0.0.8"),
+        _device("10.0.0.9"),
+        _device("10.1.0.5", jump_host="192.0.2.2"),
+    ])
+    groups = [[device["ip"] for device in group] for group in inspector._device_groups()]
+    assert groups == [
+        # Cut in list order; the jump host row is inspected first, before its
+        # group opens a session.
+        ["192.0.2.1", "10.0.0.5", "10.0.0.6", "10.0.0.7"],
+        ["10.0.0.8", "10.0.0.9"],
+        ["192.0.2.50"],
+        ["10.1.0.5"],  # one device needs one session only
+    ]
+
+
+@pytest.mark.parametrize("count, sessions", [(6, 3), (7, 3), (5, 2), (2, 4), (9, 1)])
+def test_every_device_behind_a_jump_host_lands_in_exactly_one_session(count, sessions, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    inspector = inspector_module.NetworkInspector(
+        "r.xlsx", inspection_only=True, jump_sessions_per_host=sessions
+    )
+    ips = [f"10.0.0.{n}" for n in range(1, count + 1)]
+    inspector.load_devices([_device(ip) for ip in ips])
+    groups = [[device["ip"] for device in group] for group in inspector._device_groups()]
+
+    assert [ip for group in groups for ip in group] == ips  # no device twice, none left out
+    assert len(groups) == min(count, sessions)
+    sizes = [len(group) for group in groups]
+    assert max(sizes) - min(sizes) <= 1
+    if (count, sessions) == (6, 3):
+        assert groups == [["10.0.0.1", "10.0.0.2"], ["10.0.0.3", "10.0.0.4"], ["10.0.0.5", "10.0.0.6"]]
+
+
+def _parallel_run(tmp_path: Path, monkeypatch, *, sessions: int, jump_password: str = "fw-pass"):
+    """Run five devices behind one firewall; every SSH sign-in gets its own shell."""
+    monkeypatch.chdir(tmp_path)
+    switches = {f"10.0.0.{n}": FakeSwitch(f"SW{n}") for n in range(5, 10)}
+    shells: list[FakeFirewallShell] = []
+    connects: list[dict] = []
+
+    def client(_device, _log):
+        shell = FakeFirewallShell(switches)
+        shells.append(shell)
+        return FakeClient(shell, connects)
+
+    monkeypatch.setattr(
+        inspector_module, "JumpHostSession", functools.partial(JumpHostSession, client_factory=client)
+    )
+    monkeypatch.setattr(
+        inspector_module,
+        "JumpedDeviceHandler",
+        functools.partial(JumpedDeviceHandler, handler_config=FAST_HANDLER),
+    )
+    inspector = inspector_module.NetworkInspector(
+        "r.xlsx", inspection_only=True, max_workers=8, max_retries=2, timeout=2,
+        jump_sessions_per_host=sessions,
+    )
+    monkeypatch.setattr(inspector, "_get_device_commands", lambda *_a, **_k: ["show version"])
+    monkeypatch.setattr(
+        inspector,
+        "_parse_command_output",
+        lambda _v, _o, _c, output, *_a, **_k: {"Version": output.splitlines()[0]},
+    )
+    inspector.load_devices([
+        _device(ip, jump_username="fwadmin", jump_password=jump_password) for ip in switches
+    ])
+    inspector.inspect_devices()
+    return inspector, shells, connects
+
+
+def test_several_jump_host_sessions_inspect_their_share_with_their_own_logs(tmp_path: Path, monkeypatch):
+    inspector, shells, connects = _parallel_run(tmp_path, monkeypatch, sessions=2)
+
+    assert {result["status"] for result in inspector.results} == {"success"}
+    assert len(inspector.results) == 5
+    assert len(connects) == 2 and len(shells) == 2
+    inspected = [sorted(shell.commands_on) for shell in shells]
+    assert sorted(inspected) == [["SW5", "SW6", "SW7"], ["SW8", "SW9"]]
+    assert all(shell.closed for shell in shells)
+
+    session_logs = tmp_path / "session_logs"
+    assert not list(session_logs.rglob("jump_*.log"))
+    for n in range(5, 10):
+        text = _device_log(session_logs, f"10.0.0.{n}")
+        assert f"10.0.0.{n} 접속 명령" in text and f"SW{n}>" in text
+        others = {f"10.0.0.{m} 접속 명령" for m in range(5, 10) if m != n}
+        assert not any(other in text for other in others)
+
+
+def test_wrong_jump_password_is_tried_once_however_many_sessions(tmp_path: Path, monkeypatch):
+    inspector, _shells, connects = _parallel_run(
+        tmp_path, monkeypatch, sessions=3, jump_password="bad"
+    )
+
+    assert len(connects) == 1  # the other sessions waited and did not try
+    assert len(inspector.results) == 5
+    for result in inspector.results:
+        assert result["status"] == "error"
+        assert "경유 장비 192.0.2.1 SSH 인증 실패" in result["error_message"]
+
+
+def test_jump_host_logins_let_sessions_in_together_once_one_signed_in():
+    logins = JumpHostLogins()
+    key = ("192.0.2.1", 22, "fwadmin")
+    with logins.first_login(key):
+        pass
+    logins.signed_in(key)
+    with logins.first_login(key), logins.first_login(key):
+        pass  # no longer held one at a time
+    logins.fail(key, "first")
+    logins.fail(key, "second")
+    assert logins.failure(key) == "first"
+    assert logins.failure(("192.0.2.2", 22, "fwadmin")) == ""
+
+
+# -- service and screens -------------------------------------------------------
+
+
+def test_service_run_passes_jump_account_from_the_firewall_row(tmp_path: Path, monkeypatch):
+    from netops_suite.modules.inspector.service import InspectorRunRequest
+
+    inventory = tmp_path / "devices.xlsx"
+    pd.DataFrame([
+        {"ip": "192.0.2.1", "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+         "username": "fwadmin", "password": "fw-pass", "jump_host": ""},
+        {"ip": "10.0.0.5", "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+         "username": "admin", "password": "sw-pass", "jump_host": "192.0.2.1"},
+        {"ip": "10.0.0.6", "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+         "username": "admin", "password": "sw-pass", "jump_host": "192.0.2.1",
+         "jump_command": "ssh admin@10.0.0.6", "jump_exit_command": "logout"},
+    ]).to_excel(inventory, index=False)
+    service = InspectorService(work_dir=tmp_path / "runs", user_data_dir=tmp_path / "inspector")
+    service._ensure_runtime_modules_current()
+    with service._runtime_import_path():
+        from core.inspector import NetworkInspector
+
+    seen: list[tuple[str, object]] = []
+
+    sessions_per_host: list[int] = []
+
+    def fake_run_device(self, device, commands, session_log_suffix=None):
+        del commands, session_log_suffix
+        sessions_per_host.append(self.jump_sessions_per_host)
+        spec = jump_spec_from_device(device)
+        seen.append((
+            str(device["ip"]),
+            spec and (spec.host, spec.username, spec.password),
+            device.get("jump_command"),
+            device.get("jump_exit_command"),
+        ))
+        return {"ip": device["ip"], "vendor": device["vendor"], "os": device["os"],
+                "status": "success", "error_message": "", "inspection_results": {}}
+
+    monkeypatch.setattr(NetworkInspector, "_run_custom_commands_device", fake_run_device)
+    service.run(InspectorRunRequest(
+        inventory_path=str(inventory), mode="custom_commands", commands=["show version"],
+        only_ips=("10.0.0.5", "10.0.0.6"),
+        default_credentials={"jump_command": "ssh {username}@{ip}", "jump_exit_command": "exit"},
+        jump_sessions_per_host=2,
+    ))
+    assert sessions_per_host == [2, 2]
+    assert sorted(seen) == [
+        ("10.0.0.5", ("192.0.2.1", "fwadmin", "fw-pass"), "ssh {username}@{ip}", "exit"),
+        ("10.0.0.6", ("192.0.2.1", "fwadmin", "fw-pass"), "ssh admin@10.0.0.6", "logout"),
+    ]
+
+
+def test_jump_commands_typed_in_the_app_fill_only_rows_behind_a_jump_host():
+    df = pd.DataFrame([
+        {"ip": "192.0.2.1", "jump_host": "", "jump_command": ""},
+        {"ip": "10.0.0.5", "jump_host": "192.0.2.1", "jump_command": ""},
+        {"ip": "10.0.0.6", "jump_host": "192.0.2.1", "jump_command": "ssh admin@10.0.0.6"},
+    ])
+    filled = InspectorService._fill_default_credentials(
+        df, {"jump_command": "ssh {username}@{ip}", "jump_exit_command": "exit"}
+    )
+    assert filled["jump_command"].tolist() == ["", "ssh {username}@{ip}", "ssh admin@10.0.0.6"]
+    assert filled["jump_exit_command"].tolist() == ["", "exit", "exit"]
+    no_jump = pd.DataFrame([{"ip": "10.0.0.5", "username": ""}])
+    assert "jump_command" not in InspectorService._fill_default_credentials(
+        no_jump, {"jump_command": "ssh {ip}"}
+    ).columns
+
+
+def test_missing_jump_commands_point_to_the_cell_and_the_screen(tmp_path: Path):
+    inventory = tmp_path / "devices.xlsx"
+    pd.DataFrame([
+        {"ip": "10.0.0.5", "vendor": "cisco", "os": "ios", "connection_type": "ssh", "port": 22,
+         "username": "admin", "password": "sw-pass", "jump_host": "192.0.2.1",
+         "jump_username": "fw", "jump_password": "pw"},
+    ]).to_excel(inventory, index=False)
+    service = InspectorService(work_dir=tmp_path / "runs", user_data_dir=tmp_path / "inspector")
+    with pytest.raises(Exception, match="'경유 접속 명령'"):
+        service.load_inventory(str(inventory))
+    with pytest.raises(Exception, match="'경유 종료 명령'"):
+        service.load_inventory(str(inventory), None, {"jump_command": "ssh {username}@{ip}"})
+    rows = service.load_inventory(
+        str(inventory), None, {"jump_command": "ssh {username}@{ip}", "jump_exit_command": "exit"}
+    )
+    assert rows[0]["jump_exit_command"] == "exit"
+
+
+def test_jump_password_cannot_be_a_command_variable():
+    with InspectorService()._runtime_import_path():
+        from core.command_patterns import prepare_custom_commands
+
+    with pytest.raises(Exception, match="jump_password"):
+        prepare_custom_commands(["show {{ jump_password }}"], [_device(jump_password="x")])
+
+
+def test_inventory_editor_adds_jump_columns_and_checks_them(qapp, tmp_path: Path):
+    from app.ui.dialogs.inventory_editor_dialog import InventoryEditorDialog
+
+    dialog = InventoryEditorDialog([("cisco", "ios")], save_dir=tmp_path)
+    try:
+        assert "jump_host" not in dialog.column_index
+        dialog.table.item(0, dialog.column_index["ip"]).setText("192.0.2.1")
+        dialog.add_jump_columns()
+        assert not dialog.jump_columns_button.isEnabled()
+        assert dialog.table.horizontalHeaderItem(dialog.column_index["jump_host"]).text() == "경유 장비 IP"
+        delegate = dialog.table.itemDelegateForColumn(dialog.column_index["jump_password"])
+        assert delegate.displayText("secret", None) == "●●●●●●"
+
+        dialog.table.setCurrentCell(0, dialog.column_index["ip"])
+        dialog.paste_clipboard("192.0.2.1\n10.0.0.5\n10.0.0.6")
+        dialog.table.item(1, dialog.column_index["jump_host"]).setText("192.0.2.1")
+        dialog.table.setCurrentCell(2, dialog.column_index["jump_host"])
+        dialog.paste_clipboard("fw01")
+        dialog.table.item(1, dialog.column_index["jump_command"]).setText("ssh admin@10.0.0.9")
+        messages = [message for _row, _key, message in dialog.problems()]
+        assert any("3행: 경유 장비 IP 형식" in message for message in messages)
+        assert any("2행: 경유 접속 명령에 {ip}나 장비 IP" in message for message in messages)
+
+        dialog.table.item(2, dialog.column_index["jump_host"]).setText("192.0.2.1")
+        dialog.table.item(1, dialog.column_index["jump_command"]).setText("ssh admin@10.0.0.5")
+        dialog.table.item(1, dialog.column_index["jump_exit_command"]).setText("logout")
+        assert dialog.problems() == []
+        assert dialog.table.horizontalHeaderItem(
+            dialog.column_index["jump_exit_command"]
+        ).text() == "경유 종료 명령"
+        target = dialog.save_to(tmp_path / "devices.xlsx")
+        saved = pd.read_excel(target, dtype=str).fillna("")
+        assert saved["jump_host"].tolist() == ["", "192.0.2.1", "192.0.2.1"]
+        assert saved["jump_exit_command"].tolist() == ["", "logout", ""]
+        assert "jump_password" in saved.columns
+    finally:
+        dialog.close()
+
+
+def test_inventory_editor_opens_lists_that_already_have_jump_columns(qapp, tmp_path: Path):
+    from app.ui.dialogs.inventory_editor_dialog import InventoryEditorDialog
+
+    dialog = InventoryEditorDialog(
+        [("cisco", "ios")],
+        rows=[{"ip": "10.0.0.5", "vendor": "cisco", "os": "ios", "port": "22", "connection_type": "ssh",
+               "jump_host": "192.0.2.1", "jump_port": "", "jump_username": "fw", "jump_password": "pw",
+               "jump_command": "", "jump_exit_command": "exit"}],
+        source_path=tmp_path / "devices.xlsx",
+    )
+    try:
+        assert dialog.has_jump_columns()
+        assert not dialog.jump_columns_button.isEnabled()
+        assert dialog.row_values(0)["jump_host"] == "192.0.2.1"
+        delegate = dialog.table.itemDelegateForColumn(dialog.column_index["jump_password"])
+        assert delegate.displayText("pw", None) == "●●●●●●"
+    finally:
+        dialog.close()

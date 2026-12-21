@@ -166,21 +166,21 @@ def test_wireless_details_and_filters_remain_available_and_restore_values(qapp):
     qapp.processEvents()
     assert tab.status_grid.count() == 4
     assert tab.status_detail_grid.count() == 6
-    assert tab.info_labels["ssid"].isVisibleTo(tab)
-    assert not tab.info_labels["bssid"].isVisibleTo(tab)
-    tab.status_details_section.setExpanded(True)
-    assert tab.info_labels["bssid"].isVisibleTo(tab)
-    tab.nearby_options_section.setExpanded(True)
+    # Details and filters are visible without opening anything.
+    for key in ("ssid", "bssid", "radio_type", "transmit_rate"):
+        assert tab.info_labels[key].isVisibleTo(tab)
+    for control in (tab.nearby_search_edit, tab.nearby_band_filter, tab.nearby_security_filter,
+                    tab.nearby_sort_combo, tab.nearby_connected_only_check, tab.nearby_column_button,
+                    tab.nearby_auto_refresh_check, tab.nearby_interval_spin, tab.nearby_refresh_oui_button):
+        assert control.isVisibleTo(tab)
     tab.nearby_band_filter.setCurrentIndex(tab.nearby_band_filter.findData("5"))
     tab.nearby_interval_spin.setValue(45)
-    tab.nearby_options_section.setExpanded(False)
-    assert "변경된 옵션 2개" in tab.nearby_options_section.toggle_button.text()
     saved = tab.save_ui_state()
+    assert "nearby_options_expanded" not in saved and "details_expanded" not in saved
     restored = WirelessTab(state)
-    restored.restore_ui_state(saved)
+    restored.restore_ui_state({**saved, "details_expanded": True, "nearby_options_expanded": True})
     assert restored.nearby_band_filter.currentData() == "5"
     assert restored.nearby_interval_spin.value() == 45
-    assert "변경된 옵션 2개" in restored.nearby_options_section.toggle_button.text()
 
 
 class InventoryService:
@@ -335,6 +335,8 @@ def test_inspector_hidden_execution_options_are_forwarded_and_locked(qapp, tmp_p
     tab.max_workers_spin.setValue(7)
     tab.timeout_spin.setValue(25)
     tab.retry_spin.setValue(2)
+    assert tab.jump_sessions_spin.value() == 1  # one session per jump host unless raised
+    tab.jump_sessions_spin.setValue(3)
     tab.execution_options_section.setExpanded(False)
     calls = []
     monkeypatch.setattr("app.ui.tabs.inspector_tab.confirm_risky_action", lambda *_a, **_k: True)
@@ -343,8 +345,10 @@ def test_inspector_hidden_execution_options_are_forwarded_and_locked(qapp, tmp_p
     request, kwargs = calls[0]
     assert service.passwords == ["secret"]
     assert (request.max_workers, request.timeout, request.max_retries) == (7, 25, 2)
+    assert request.jump_sessions_per_host == 3
     assert request.inventory_password == "secret"
     assert tab._inspector_running
+    assert not tab.jump_sessions_spin.isEnabled()
     assert not tab.inventory_password_check.isEnabled()
     assert tab.cancel_button.isEnabled()
     tab._cancel_inspector()

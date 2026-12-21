@@ -20,6 +20,9 @@ REQUIRED_INPUT_COLUMNS: tuple[str, ...] = (
 )
 OPTIONAL_INPUT_COLUMNS: tuple[str, ...] = (
     "username", "enable_password", "model", "legacy_ssh", "ssh_host_key_sha256",
+    # Reach the device from a firewall/server CLI (see core/jump_host.py).
+    "jump_host", "jump_port", "jump_username", "jump_password", "jump_command",
+    "jump_exit_command",
 )
 VALID_INPUT_COLUMNS: set[str] = set(REQUIRED_INPUT_COLUMNS + OPTIONAL_INPUT_COLUMNS)
 

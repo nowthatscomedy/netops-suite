@@ -536,9 +536,7 @@ class OffscreenQaHarness:
         )
         tab._update_wireless_view(info)
         tab._update_nearby_access_points(service.scan_nearby_access_points())
-        tab.status_details_section.setExpanded(False)
         tab.change_log_section.setExpanded(False)
-        tab.nearby_options_section.setExpanded(False)
         tab.wireless_scroll_area.verticalScrollBar().setValue(0)
         self._flush()
         label = tab.info_labels["signal"]
@@ -1378,8 +1376,7 @@ class OffscreenQaHarness:
         self._check(tab.nearby_table.rowCount() == 3, "주변 AP 3개 표시")
         self._paste(tab.nearby_search_edit, "QA")
         self._check(tab.nearby_table.rowCount() == 2, "검색 필터 적용")
-        if not tab.nearby_options_section.isExpanded():
-            self._click(tab.nearby_options_section.toggle_button)
+        self._check(tab.nearby_band_filter.isVisibleTo(tab), "대역 필터가 펼치지 않아도 보임")
         index = tab.nearby_band_filter.findData("5")
         tab.nearby_band_filter.setCurrentIndex(index)
         self._flush()
@@ -1388,7 +1385,6 @@ class OffscreenQaHarness:
         def reset_filters() -> None:
             tab.nearby_search_edit.clear()
             tab.nearby_band_filter.setCurrentIndex(0)
-            tab.nearby_options_section.setExpanded(False)
 
         self._post_capture = reset_filters
 
@@ -1397,7 +1393,7 @@ class OffscreenQaHarness:
         window = self._require_window()
         self._navigate_main(2)
         tab = window.wireless_tab
-        sections = (tab.status_details_section, tab.change_log_section, tab.nearby_options_section)
+        sections = (tab.change_log_section,)
         tab.nearby_search_edit.clear()
         tab.nearby_band_filter.setCurrentIndex(0)
         tab.nearby_security_filter.setCurrentIndex(0)
@@ -1428,7 +1424,10 @@ class OffscreenQaHarness:
                 self._check(section.isExpanded(), f"Wi-Fi {cycle + 1}회 펼치기: {section.toggle_button.text()}")
             for key, card in tab.status_cards.items():
                 self._assert_readable_card(card, f"Wi-Fi {key}")
+            for key, item in tab.detail_items.items():
+                self._assert_readable_card(item, f"Wi-Fi 상세 {key}")
             self._assert_non_overlapping(tuple(tab.status_cards.values()), tab.wireless_content, "Wi-Fi 상태 카드")
+            self._assert_non_overlapping(tuple(tab.detail_items.values()), tab.wireless_content, "Wi-Fi 상세 정보")
             for control in (
                 tab.auto_refresh_check, tab.interval_spin,
                 tab.nearby_search_edit, tab.nearby_band_filter,

@@ -46,11 +46,16 @@ class InspectorRunRequest:
     max_retries: int = 3
     timeout: int = 10
     max_workers: int = 10
+    # SSH sessions one jump host may have at once; its devices are shared
+    # among them. 1 runs them one after another over a single session.
+    jump_sessions_per_host: int = 1
     # Run only the first N devices, to try a job before the whole list.
     device_limit: int | None = None
     # Run only these IPs, for example the devices that failed last time.
     only_ips: tuple[str, ...] | None = None
     # Account values typed in the app; they fill blank inventory cells only.
+    # jump_command / jump_exit_command typed once in the app fill the blank
+    # cells of the devices that have a jump_host.
     default_credentials: dict[str, str] | None = None
     # Per-device CLI handed over from the config builder, keyed by IP.
     commands_by_ip: dict[str, list[str]] | None = None
@@ -62,6 +67,8 @@ class InspectorRunRequest:
 
 
 INVENTORY_CREDENTIAL_COLUMNS = ("username", "password", "enable_password")
+# Commands for devices reached through a jump host; filled only on those rows.
+INVENTORY_JUMP_COMMAND_COLUMNS = ("jump_command", "jump_exit_command")
 
 
 @dataclass(slots=True)
@@ -838,7 +845,11 @@ class InspectorService:
 
     @classmethod
     def _fill_default_credentials(cls, df, defaults: dict[str, str]):
-        """Put app-entered account values into blank credential cells only."""
+        """Put app-entered values into blank inventory cells only.
+
+        Account values go to every row; jump commands only to the rows that
+        name a jump_host, so devices connected directly stay as they are.
+        """
         filled = df.copy()
         for column in INVENTORY_CREDENTIAL_COLUMNS:
             value = str(defaults.get(column) or "")
@@ -850,6 +861,17 @@ class InspectorService:
             series = filled[column].astype(object)
             blank = series.map(lambda cell: cls._cell_text(cell) == "")
             filled[column] = series.where(~blank, value)
+        if "jump_host" in filled.columns:
+            jumped = filled["jump_host"].map(lambda cell: cls._cell_text(cell) != "")
+            for column in INVENTORY_JUMP_COMMAND_COLUMNS:
+                value = str(defaults.get(column) or "").strip()
+                if not value:
+                    continue
+                if column not in filled.columns:
+                    filled[column] = ""
+                series = filled[column].astype(object)
+                blank = series.map(lambda cell: cls._cell_text(cell) == "")
+                filled[column] = series.where(~(blank & jumped), value)
         return filled
 
     def unsupported_inventory_profiles(
@@ -1250,6 +1272,7 @@ class InspectorService:
                 column_aliases=settings.column_aliases,
                 status_callback=emit,
                 cancel_event=cancel_event,
+                jump_sessions_per_host=request.jump_sessions_per_host or 1,
             )
             inspector.load_devices(devices)
             emit(
