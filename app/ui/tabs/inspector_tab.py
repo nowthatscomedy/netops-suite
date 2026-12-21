@@ -290,11 +290,14 @@ class InspectorTab(QWidget):
         self.inventory_password_fields.hide()
         self.inventory_password_check.toggled.connect(self._toggle_inventory_password)
 
-        self.common_account_check = QCheckBox("공통 계정 사용 (Excel의 빈 계정·비밀번호 칸에 적용)")
+        # Short labels: this row holds three options and must fit a 1024-wide
+        # window with Windows fonts, which run about a third wider than Linux.
+        self.common_account_check = QCheckBox("공통 계정 사용 (빈 칸에 적용)")
         option_row.addWidget(self.common_account_check)
         option_row.addStretch(1)
         self.common_account_check.setObjectName("inspectorCommonAccountCheck")
         self.common_account_check.setToolTip(
+            "Excel의 빈 계정·비밀번호 칸에만 적용합니다. "
             "모든 장비가 같은 계정을 쓰면 여기에 한 번만 입력하세요. "
             "Excel에 값이 있는 칸은 그대로 쓰고, 입력한 값은 저장하지 않습니다."
         )

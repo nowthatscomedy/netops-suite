@@ -947,14 +947,14 @@
         "assets/icons/lucide/book-open.svg",
         "assets/icons/lucide/server.svg"
       ],
-      "png_sha256": "13f89655e815e9ace8d43a0f3915c8bd5a721cc4f8d50aa435c1bf60e2df860e",
+      "png_sha256": "45d02a629630301997aef9f6eef6b3fc8f8f2b3ed59e0b7509dae749ee541eca",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "9aa7c0479ce2504a5ee714844176dfc5a64e57efdbdcc03edf557a2973cba8dc",
+        "value": "55bb3214732fb1772f5064c14b6671adeb1c642b568066284e2d02ce4a0e7108",
         "contract_sha256": "ab21d9e8616f66b8b99ed6b02753b9fb1f68c34d9fd605aac6267704ccebd989",
         "handler_sha256": "b0514d4ccf99990e23af247aa3597b012320594aeb06ac69fdef809676479d47",
-        "sources_sha256": "4e55cf34fa9fdedaa067033444b50bed39dd59462400c839cf1f22211e440a46",
+        "sources_sha256": "142f715e1702bb2abaa43910920990c3adf8f5c56dccfb9f78e3cdfb0d5262dd",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -1041,8 +1041,8 @@
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 105361,
-            "sha256": "b479c1cfd4ecf897499032eeaef5159fecb8c01262f7db1e19fa625fed63fd66"
+            "size": 105564,
+            "sha256": "b4431609a7d23c08c776fb94400e8279b3e120875b80c12df84f4a934b7c94ea"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -1141,14 +1141,14 @@
         "netops_suite/modules/inspector/service.py",
         "netops_suite/modules/inspector_runtime/core/command_patterns.py"
       ],
-      "png_sha256": "db6e6976b2fb8c4ee4f548027e497f4df015fb1cf37b1e7d29c7e506890ea07e",
+      "png_sha256": "4248b40d69ada5e351d9e2aee27c7aa51b26d3a7adfbd7c9cdf7430136367c3b",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "6b0ab1e765861ba5d32cd2b563ea8a8cac85480c274dbc7cfd79d7f7e32fe8d3",
+        "value": "b9146819c7d62232f8204b8aa5f29dc0b508c4ebf6e7458156bee8427bd0214a",
         "contract_sha256": "dd8fd8ba67eb5660d4f57b20cd3aced0b293d41b4dac24f9496ebf07636846a7",
         "handler_sha256": "6577bde7b9deb61303ec28e3e8d82c7b4363a29551155ef50f1198f3a270d7f7",
-        "sources_sha256": "668108e9f85b421886dff3105fc7fde1e99aa97dbb228b75fdac1b063050ad03",
+        "sources_sha256": "67c4c1fef2481de6eb97a0561c765abfe1ce2dbd53f06c0dcde9a022a4227765",
         "capture_handler": {
           "name": "inspector_custom_commands",
           "source": "qa/offscreen/harness.py",
@@ -1210,8 +1210,8 @@
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 105361,
-            "sha256": "b479c1cfd4ecf897499032eeaef5159fecb8c01262f7db1e19fa625fed63fd66"
+            "size": 105564,
+            "sha256": "b4431609a7d23c08c776fb94400e8279b3e120875b80c12df84f4a934b7c94ea"
           },
           {
             "path": "netops_suite/modules/inspector/service.py",
@@ -1274,14 +1274,14 @@
         "netops_suite/modules/inspector/backup_compare.py",
         "netops_suite/modules/inspector/service.py"
       ],
-      "png_sha256": "2ff2f897de960cdbb7623185d4441e358f4e413997f618149f4575c5b67783ff",
+      "png_sha256": "e6157b26c2f606834283d8cf910d434cff8031c921bc330bd1fdee80defdf88f",
       "fingerprint": {
         "schema_version": 1,
         "algorithm": "sha256",
-        "value": "ea37c348a89bb2e06b04e1b7c317d7503956aa1ba24bac7b5f4626bc0fe7a9fe",
+        "value": "7773ccdd44b9196a5bfe215589df13927d697cac25b63cf81ecf06636cfe7218",
         "contract_sha256": "334aac2f7fa6fa398a08ec57b77853d6d876be48b7e80211df8650e96daa7814",
         "handler_sha256": "d92b7f0881fed52a5a635dfa0f1a5ca6380deb31c293f35501fa55ecadb38dae",
-        "sources_sha256": "a5df05746826b2860227c5d75951371f848112ec9475bfcd7478469e3d82f82d",
+        "sources_sha256": "f2793d8e3c932261a3feb6d12410eaf273cb9ee305a9b501489a4d72b368d02e",
         "capture_handler": {
           "name": "inspector_run_results",
           "source": "qa/offscreen/harness.py",
@@ -1345,8 +1345,8 @@
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 105361,
-            "sha256": "b479c1cfd4ecf897499032eeaef5159fecb8c01262f7db1e19fa625fed63fd66"
+            "size": 105564,
+            "sha256": "b4431609a7d23c08c776fb94400e8279b3e120875b80c12df84f4a934b7c94ea"
           },
           {
             "path": "netops_suite/modules/inspector/backup_compare.py",
