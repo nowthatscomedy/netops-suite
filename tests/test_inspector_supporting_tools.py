@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -50,11 +51,14 @@ def inspector_workspace(qapp, tmp_path, request):
 
 
 def test_inspector_options_leave_room_for_wider_windows_fonts(qapp, inspector_workspace):
-    # Windows fonts run about a third wider than the Linux test fonts; content
-    # that only just fits here scrolls sideways on Windows at 1024 wide.
+    # Windows fonts run about a third wider than the Linux test fonts (the
+    # page needs 672 px there and 504 px here), so content that only just
+    # fits on Linux scrolls sideways on Windows at 1024 wide. On Windows the
+    # real fonts are measured, so it only has to fit.
     tab = inspector_workspace
     content = tab.top_scroll.widget().minimumSizeHint().width()
-    assert content * 1.3 <= tab.top_scroll.viewport().width()
+    windows_font_factor = 1.0 if sys.platform == "win32" else 1.35
+    assert content * windows_font_factor <= tab.top_scroll.viewport().width()
     option_row = (tab.inventory_password_check, tab.common_account_check, tab.jump_commands_check)
     assert all(check.parentWidget() is option_row[0].parentWidget() for check in option_row)
 
