@@ -55,6 +55,9 @@ class FakeFirewallShell:
         self.state = "firewall"
         self.target: FakeSwitch | None = None
         self.password_tries = 0
+        self.password_attempts = 3  # wrong passwords before ssh gives up
+        self.login_user = ""  # account ssh uses when the command names none
+        self.account = ""
         self.sent: list[str] = []
         self.commands_on: dict[str, list[str]] = {}
         self._pending = ""
@@ -103,7 +106,12 @@ class FakeFirewallShell:
     def _line(self, line: str) -> None:
         if self.state == "firewall":
             if line.startswith("ssh "):
-                ip = line.split()[-1].split("@")[-1]
+                words = line.split()
+                target = next((w for w in words if w.split("@")[-1].count(".") == 3), words[-1])
+                ip = target.split("@")[-1]
+                self.account = "" if "@" in target or "-l" in words else self.login_user
+                if self.account:
+                    target = f"{self.account}@{target}"
                 self.out.append(line + "\r\n")
                 switch = self.switches.get(ip)
                 if switch is None:
@@ -112,7 +120,7 @@ class FakeFirewallShell:
                 self.target = switch
                 self.password_tries = 0
                 self.state = "password"
-                self.out.append(f"{line.split()[-1]}'s password: ")
+                self.out.append(f"{target}'s password: ")
             elif line == "exit":
                 self.closed = True
             elif line == "config global":
@@ -124,7 +132,7 @@ class FakeFirewallShell:
             elif line == "sudo -i":
                 self.state = "fw_password"
                 self.out.append(line + "\r\n[sudo] password for fwadmin: ")
-            elif line == "enable":
+            elif line in {"enable", "supermode"}:
                 self.state = "fw_enable"
                 self.enable_tries = 0
                 self.out.append(line + "\r\nPassword: ")
@@ -160,11 +168,18 @@ class FakeFirewallShell:
                 self.out.append("\r\nSorry, try again.\r\n[sudo] password for fwadmin: ")
         elif self.state == "password":
             assert self.target is not None
-            if line == self.target.password:
+            if line == self.target.password and not self.account:
                 self.state = "user"
                 self.out.append(f"\r\nLast login: today\r\n{self._switch_prompt('>')}")
             else:
                 self.password_tries += 1
+                if self.password_tries >= self.password_attempts:
+                    self.state = "firewall"
+                    self.out.append(
+                        f"\r\n{self.account or 'admin'}@{self.target.name}: Permission denied (publickey,password).\r\n"
+                        + self.prompt
+                    )
+                    return
                 self.out.append(f"\r\nPermission denied, please try again.\r\n{self.target.name}'s password: ")
         elif self.state == "enable_password":
             self.state = "enable" if line == self.target.enable_password else "user"
@@ -255,7 +270,7 @@ def test_several_commands_are_split_on_semicolons_and_line_breaks():
     assert split_jump_commands(" config global ;ssh {ip}\r\n\n end ;; ") == ["config global", "ssh {ip}", "end"]
     assert split_jump_commands(";") == []
     assert resolve_jump_columns([_device(jump_username="u", jump_command=" ; ")])[0].endswith(
-        "(예: ssh {username}@{ip})."
+        "(예: ssh {username}@{ip} -p {port})."
     )
 
 
@@ -479,6 +494,100 @@ def test_switch_jump_host_enters_enable_with_its_own_password_once():
     assert shell.sent.count("core-secret\n") == 1
     assert shell.sent.index("core-secret\n") < shell.sent.index("sw-pass\n")
     assert len(connects) == 1
+
+
+def test_server_jump_host_raises_its_privilege_once_for_all_devices(tmp_path: Path):
+    # supermode; ssh {username}@{ip} -p {port} on a server: typed once, not per device.
+    ips = [f"10.0.0.{n}" for n in (5, 6, 7)]
+    shell = FakeFirewallShell({ip: FakeSwitch(f"SW{ip[-1]}") for ip in ips}, prompt="ops@jump:~> ")
+    connects: list[dict] = []
+    session = _session(shell, connects)
+    for ip in ips:
+        device = _device(
+            ip, port=2222, jump_command="supermode;ssh {username}@{ip} -p {port}", jump_enable_password="core-secret"
+        )
+        log = tmp_path / f"{ip}.log"
+        handler = JumpedDeviceHandler(
+            device, session, timeout=2, session_log_file=str(log), handler_config=FAST_HANDLER
+        )
+        handler.connect()
+        handler.disconnect()
+        assert ("준비 명령 생략" in log.read_text(encoding="utf-8")) == (ip != ips[0])
+    typed = [text.strip() for text in shell.sent if text.startswith(("supermode", "ssh ", "core-secret"))]
+    assert typed == ["supermode", "core-secret", *(f"ssh admin@{ip} -p 2222" for ip in ips)]
+    assert len(connects) == 1
+
+
+def test_preparation_that_keeps_the_prompt_is_not_repeated_either():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5"), "10.0.0.6": FakeSwitch("SW6")})
+    session = _session(shell)
+    for ip in ("10.0.0.5", "10.0.0.6"):
+        session.open_hop(_device(ip, jump_command="terminal length 0; ssh {username}@{ip}"))
+        assert session.close_hop("exit", f"SW{ip[-1]}>")
+    assert shell.sent.count("terminal length 0\n") == 1
+
+
+@pytest.mark.parametrize(
+    ("command", "port", "blocked"),
+    [
+        ("supermode;ssh {ip}", 2222, "22번 포트"),
+        ("ssh admin@10.0.0.5", 2222, "22번 포트"),
+        ("telnet {ip}", 2300, "23번 포트"),
+        ("supermode;ssh {ip} -p {port}", 2222, ""),
+        ("ssh -p2222 {username}@{ip}", 2222, ""),
+        ("execute ssh {username}@{ip} 2222", 2222, ""),
+        ("ssh {ip}", 22, ""),
+        ("ssh {ip}", 22.0, ""),
+        ("telnet {ip}", 22, ""),
+        ("telnet {ip}", 23, ""),
+        ("connect {ip}", 2222, ""),
+    ],
+)
+def test_jump_command_that_misses_the_device_port_fails_validation(command, port, blocked):
+    problems = resolve_jump_columns([_device(port=port, jump_username="u", jump_command=command)])
+    if blocked:
+        assert len(problems) == 1
+        assert blocked in problems[0] and "{port}" in problems[0] and str(port) in problems[0]
+    else:
+        assert problems == []
+
+
+def test_username_placeholder_needs_an_account_in_the_row():
+    problems = resolve_jump_columns([_device(username="", jump_username="u")])
+    assert len(problems) == 1 and "계정이 비어 있습니다" in problems[0]
+    assert resolve_jump_columns([_device(username="", jump_username="u", jump_command="ssh {ip}")]) == []
+
+
+@pytest.mark.parametrize("attempts", [1, 3])
+def test_login_with_the_jump_hosts_own_account_is_explained(attempts):
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")}, prompt="ops@jump:~> ")
+    shell.login_user = "root"
+    shell.password_attempts = attempts
+    session = _session(shell)
+    with pytest.raises(JumpHostError, match="경유 접속 로그인 실패") as exc:
+        session.open_hop(_device(jump_command="ssh {ip} -p {port}"))
+    message = str(exc.value)
+    assert "'root' 계정으로 로그인을 시도" in message and "장비 행의 계정(admin)" in message
+    assert "ssh {username}@{ip} -p {port}" in message
+    assert not exc.value.retryable
+    assert "{username}" in action_hint(message)
+    assert session.hop_prompt == ""  # the jump host was not taken for the device
+
+
+def test_refused_login_with_the_right_account_does_not_blame_the_command():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5", password="other")})
+    shell.password_attempts = 1
+    session = _session(shell)
+    with pytest.raises(JumpHostError, match="로그인을 거부했습니다") as exc:
+        session.open_hop(_device())
+    assert "계정이 없어" not in str(exc.value) and session.connected
+
+
+def test_unreachable_device_does_not_blame_the_account():
+    shell = FakeFirewallShell({})
+    with pytest.raises(JumpHostError, match="Connection refused") as exc:
+        _session(shell).open_hop(_device("10.0.0.9", jump_command="ssh {ip}"))
+    assert "계정이 없어" not in str(exc.value)
 
 
 def test_without_an_enable_password_enable_gets_the_jump_password():

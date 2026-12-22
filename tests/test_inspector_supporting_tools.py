@@ -72,6 +72,20 @@ def test_inspector_options_leave_room_for_wider_windows_fonts(qapp, inspector_wo
     tab.common_account_check.setChecked(False)
 
 
+def test_jump_and_common_account_placeholders_share_one_format(inspector_workspace):
+    tab = inspector_workspace
+    passwords = (tab.jump_password_edit, tab.jump_enable_password_edit)
+    for edit in tab._jump_edits():
+        text = edit.placeholderText()
+        if edit in passwords:  # no example for a password
+            assert text == "비우면 Excel 값"
+        else:
+            assert text.startswith("예: ") and text.count("예:") == 1, text
+    assert tab.common_username_edit.placeholderText().startswith("예: ")
+    assert tab.common_password_edit.placeholderText()
+    assert tab.common_enable_edit.placeholderText()
+
+
 def _click_section(qapp, tab, section):
     button = section.toggle_button
     tab.top_scroll.ensureWidgetVisible(button, 0, button.height())

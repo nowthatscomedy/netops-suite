@@ -124,6 +124,18 @@ _VENDOR_HOP_DEFAULTS: dict[str, dict[str, Any]] = {
     "nexg": {"disable_paging_command": ""},
 }
 
+_SSH_COMMAND_RE = re.compile(r"(?i)(?<![\w-])ssh(?![\w-])")
+_TELNET_COMMAND_RE = re.compile(r"(?i)(?<![\w-])telnet(?![\w-])")
+# "root@10.0.0.5's password:", "Password for root@10.0.0.5:"
+_ASKED_ACCOUNT_RE = re.compile(r"(?im)^\W*(?:password for )?([\w.\\-]+)@[^\s@']+?(?:'s password)?\s*:\s*$")
+# What an ssh client prints when the login (not the connection) failed.
+_LOGIN_REFUSED_RE = re.compile(
+    r"(?i)(permission denied|access denied|authentication fail|login incorrect|too many authentication|"
+    r"connection (to \S+ )?(closed|reset) by|connection reset|password .*(failed|incorrect))"
+)
+_UNREACHABLE_RE = re.compile(r"(?i)(refused|timed? ?out|no route|unreachable|could not resolve)")
+JUMP_COMMAND_EXAMPLE = "ssh {username}@{ip} -p {port}"
+
 
 class JumpHostError(RuntimeError):
     """A failure on or through the jump host. The message is shown to users.
@@ -251,6 +263,72 @@ def check_hop_command_pattern(pattern: str, ip: str = "") -> str:
     return ""
 
 
+def check_hop_command_target(pattern: str, device: dict[str, Any]) -> str:
+    """Return a mismatch between a jump_command and its device row, or ''.
+
+    A command that leaves the port out goes to the client's default port, so
+    a row with another port would never be reached. The account is not
+    checked here: leaving it out is right on some jump hosts, so that is
+    explained when the login fails (see ``_account_advice``).
+    """
+    commands = split_jump_commands(pattern)
+    if not commands:
+        return ""
+    ip = cell_text(device.get("ip"))
+    if not cell_text(device.get("username")) and any("{username}" in command for command in commands):
+        return (
+            f"경유 접속 명령에 {{username}}이 있는데 장비 {ip}의 계정이 비어 있습니다. "
+            "장비 행의 username 칸이나 점검 화면의 '공통 계정'에 계정을 넣으세요."
+        )
+    command = commands[-1]
+    if _SSH_COMMAND_RE.search(command):
+        default = "22"
+        allowed = {"22"}
+    elif _TELNET_COMMAND_RE.search(command):
+        default = "23"
+        allowed = {"22", "23"}  # rows usually keep 22 when only the jump host uses telnet
+    else:
+        return ""
+    port = cell_text(device.get("port"))
+    if not port or port in allowed or "{port}" in command:
+        return ""
+    rest = command.replace(ip, " ") if ip else command
+    if re.search(rf"(?<!\d){re.escape(port)}(?!\d)", rest):
+        return ""
+    return (
+        f"장비 {ip}의 접속 포트는 {port}인데 경유 접속 명령 '{command}'에 포트가 없어 "
+        f"{default}번 포트로 접속하게 됩니다. 명령에 {{port}}를 넣으세요 (예: {JUMP_COMMAND_EXAMPLE}). "
+        f"실제로 {default}번으로 접속하는 장비면 장비 행의 port를 {default}로 고치세요."
+    )
+
+
+def _account_advice(device: dict[str, Any], buffer: str) -> str:
+    """Why a login behind the jump host may have used another account, or ''.
+
+    ``ssh {ip}`` without an account signs in as whoever is logged in on the
+    jump host (``root`` after a privilege command).
+    """
+    username = cell_text(device.get("username"))
+    commands = split_jump_commands(cell_text(device.get("jump_command")))
+    if not commands or not _SSH_COMMAND_RE.search(commands[-1]):
+        return ""
+    command = commands[-1]
+    if "{username}" in command or (
+        username and re.search(rf"(?<![\w.-]){re.escape(username)}(?![\w.-])", command)
+    ):
+        return ""
+    asked = _ASKED_ACCOUNT_RE.search(buffer)
+    account = asked.group(1) if asked else ""
+    if account and account == username:
+        return ""
+    if account:
+        used = f"경유 접속 명령에 계정이 없어 '{account}' 계정으로 로그인을 시도했습니다"
+    else:
+        used = "경유 접속 명령에 계정이 없어 경유 장비에 로그인된 계정(예: root)으로 로그인을 시도했을 수 있습니다"
+    row = f"장비 행의 계정({username})" if username else "장비 행에 username을 넣고 그 계정"
+    return f"{used}. {row}으로 접속하려면 명령에 {{username}}을 넣으세요 (예: {JUMP_COMMAND_EXAMPLE})."
+
+
 def render_hop_commands(pattern: str, device: dict[str, Any]) -> list[str]:
     """The commands to type on the jump host for ``device``; the last connects."""
     ip = cell_text(device.get("ip"))
@@ -340,12 +418,16 @@ def resolve_jump_columns(rows: list[dict[str, Any]]) -> list[str]:
         if not split_jump_commands(command):
             problems.append(
                 f"경유 장비 {host}에서 장비 {ip}로 들어갈 명령이 없습니다. "
-                "jump_command 칸이나 점검 화면의 '경유 접속 명령'을 입력하세요 (예: ssh {username}@{ip})."
+                f"jump_command 칸이나 점검 화면의 '경유 접속 명령'을 입력하세요 (예: {JUMP_COMMAND_EXAMPLE})."
             )
             continue
         problem = check_hop_command_pattern(command, ip)
         if problem:
             problems.append(f"{problem} (장비 {ip})")
+            continue
+        problem = check_hop_command_target(command, row)
+        if problem:
+            problems.append(problem)
             continue
         if not split_jump_commands(cell_text(row.get("jump_exit_command"))):
             problems.append(
@@ -725,6 +807,7 @@ class JumpHostSession:
 
         buffer = ""
         mark = 0  # prompts before this offset were already answered
+        login_reply = 0  # where the reply to the device password starts
         answered_host_key = sent_username = sent_password = False
         deadline = time.monotonic() + seconds
         while True:
@@ -742,11 +825,11 @@ class JumpHostSession:
                 if sent_password:
                     self._fail_hop(
                         ip, buffer, "경유 접속 로그인 실패(장비가 비밀번호를 다시 묻습니다)",
-                        retryable=False,
+                        retryable=False, advice=_account_advice(device, buffer),
                     )
                 self.send(password + "\n")
                 sent_password = True
-                mark = len(buffer)
+                mark = login_reply = len(buffer)
                 continue
             elif _LOGIN_RE.search(tail):
                 if sent_username:
@@ -762,7 +845,18 @@ class JumpHostSession:
                 logged_in = sent_password or sent_username
                 if stripped in (base_prompt, self.prompt) and not logged_in:
                     # The command ended and the jump host prompt is back.
-                    self._fail_hop(ip, buffer, "", back_at=stripped)
+                    advice = "" if _UNREACHABLE_RE.search(buffer) else _account_advice(device, buffer)
+                    self._fail_hop(ip, buffer, "", back_at=stripped, advice=advice)
+                if (
+                    stripped in (base_prompt, self.prompt)
+                    and _LOGIN_REFUSED_RE.search(buffer[login_reply:])
+                ):
+                    # The login was refused and the jump host prompt is back:
+                    # never take the jump host for the device.
+                    self._fail_hop(
+                        ip, buffer, "경유 접속 로그인 실패(장비가 로그인을 거부했습니다)",
+                        retryable=False, back_at=stripped, advice=_account_advice(device, buffer),
+                    )
                 if not chunk:
                     self.hop_prompt = stripped
                     self._log(f"{ip} 접속 완료", buffer)
@@ -787,7 +881,7 @@ class JumpHostSession:
         write down.
         """
         if enable_password:
-            answer, column = enable_password, "jump_enable_password(경유 장비 enable 비밀번호)"
+            answer, column = enable_password, "jump_enable_password(경유 권한 상승 비밀번호)"
         else:
             answer, column = self.spec.password, "jump_password 또는 jump_enable_password"
         self.read()
@@ -861,6 +955,7 @@ class JumpHostSession:
         *,
         retryable: bool = True,
         back_at: str = "",
+        advice: str = "",
     ) -> None:
         """Report a failed hop; ``back_at`` is the jump host prompt it ended at."""
         self._log(f"{ip} 경유 접속 실패", buffer)
@@ -882,6 +977,8 @@ class JumpHostSession:
             message += f": {reason}"
         if detail:
             message += f" (경유 장비 응답: {detail})"
+        if advice:
+            message += f" {advice}"
         raise JumpHostError(message, retryable=retryable)
 
     def _error_detail(self, buffer: str) -> str:
@@ -949,6 +1046,10 @@ class JumpHostSession:
                 self.close()
                 return False
             if where == "jump":
+                if steps and base_prompt == self.prompt:
+                    # The preparation did not change the prompt: this is
+                    # also the prepared state, so it is not typed again.
+                    self._prepared = (steps, base_prompt)
                 self._log("장비 종료, 경유 장비로 복귀", transcript)
                 return True
             if where == "base":

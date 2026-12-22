@@ -307,9 +307,10 @@ class InspectorTab(QWidget):
         common_layout = QFormLayout(self.common_account_fields)
         common_layout.setContentsMargins(0, 0, 0, 0)
         self.common_username_edit = QLineEdit()
-        self.common_username_edit.setPlaceholderText("예: admin (필요한 장비만)")
+        self.common_username_edit.setPlaceholderText("예: admin (필요한 장비만 입력)")
         self.common_password_edit = QLineEdit()
         self.common_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.common_password_edit.setPlaceholderText("장비 로그인 비밀번호")
         self.common_enable_edit = QLineEdit()
         self.common_enable_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.common_enable_edit.setPlaceholderText("필요한 장비만 입력")
@@ -346,9 +347,11 @@ class InspectorTab(QWidget):
         jump_layout.setColumnStretch(1, 1)
         jump_layout.setColumnStretch(3, 1)
 
+        # Placeholders here read "예: value (what a blank cell means)"; a
+        # password has no example, so it shows only the second part.
         self.jump_host_edit = QLineEdit()
         self.jump_host_edit.setObjectName("inspectorJumpHostEdit")
-        self.jump_host_edit.setPlaceholderText("예: 192.0.2.1 (비우면 Excel의 jump_host)")
+        self.jump_host_edit.setPlaceholderText("예: 192.0.2.1 (비우면 Excel 값)")
         self.jump_host_edit.setToolTip(
             "모든 장비가 거쳐 갈 경유 장비 IP입니다. 넣으면 jump_host 칸이 빈 장비는 모두 이 장비를 거쳐 접속하고, "
             "경유 장비 자신의 행은 바로 접속합니다. 바로 접속할 장비가 섞여 있으면 비워 두고 Excel의 jump_host 칸을 쓰세요."
@@ -356,43 +359,54 @@ class InspectorTab(QWidget):
         self.jump_port_edit = QLineEdit()
         self.jump_port_edit.setObjectName("inspectorJumpPortEdit")
         self.jump_port_edit.setValidator(QIntValidator(1, 65535, self.jump_port_edit))
-        self.jump_port_edit.setPlaceholderText("22")
+        self.jump_port_edit.setPlaceholderText("예: 22")
         self.jump_port_edit.setMaximumWidth(90)
         self.jump_port_edit.setToolTip("경유 장비 SSH 포트입니다. 비우면 경유 장비 행의 포트, 그 행이 없으면 22입니다.")
         self.jump_username_edit = QLineEdit()
         self.jump_username_edit.setObjectName("inspectorJumpUsernameEdit")
-        self.jump_username_edit.setPlaceholderText("비우면 경유 장비 행의 계정")
+        self.jump_username_edit.setPlaceholderText("예: admin (비우면 Excel 값)")
+        self.jump_username_edit.setToolTip(
+            "경유 장비에 로그인할 계정입니다. "
+            "비우면 장비 행의 jump_username 칸, 그것도 없으면 목록에 있는 경유 장비 행의 username 칸 값을 씁니다."
+        )
         self.jump_password_edit = QLineEdit()
         self.jump_password_edit.setObjectName("inspectorJumpPasswordEdit")
         self.jump_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.jump_password_edit.setPlaceholderText("비우면 Excel 값")
+        self.jump_password_edit.setToolTip(
+            "경유 장비에 로그인할 비밀번호입니다. "
+            "비우면 장비 행의 jump_password 칸, 그것도 없으면 목록에 있는 경유 장비 행의 password 칸 값을 씁니다."
+        )
         self.jump_enable_password_edit = QLineEdit()
         self.jump_enable_password_edit.setObjectName("inspectorJumpEnablePasswordEdit")
         self.jump_enable_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.jump_enable_password_edit.setPlaceholderText("로그인 비밀번호와 다를 때만")
+        self.jump_enable_password_edit.setPlaceholderText("비우면 Excel 값")
         self.jump_enable_password_edit.setToolTip(
-            "경유 장비에서 enable 같은 준비 명령이 묻는 비밀번호입니다. "
+            "경유 장비에서 권한을 올리는 준비 명령이 묻는 비밀번호입니다(스위치의 enable, 서버의 su·sudo 등). "
+            "로그인 비밀번호와 다를 때만 넣으면 됩니다. "
             "비우면 경유 장비 행의 enable_password, 그것도 없으면 경유 장비 로그인 비밀번호로 답합니다."
         )
         self.jump_command_edit = QLineEdit()
         self.jump_command_edit.setObjectName("inspectorJumpCommandEdit")
         self.jump_command_edit.setPlaceholderText(
-            "예: ssh {username}@{ip}   여러 명령은 ; 로 구분 (예: enable; ssh -l {username} {ip})"
+            "예: ssh {username}@{ip} -p {port} (여러 명령은 ; 로 구분)"
         )
         self.jump_command_edit.setToolTip(
             "경유 장비 프롬프트에서 장비로 들어갈 때 입력할 명령입니다. "
             "{ip}·{port}·{username}은 장비 행의 값으로 바뀝니다. "
-            "여러 명령은 ; 로 구분하며, 마지막 명령이 장비에 접속하고 그 앞의 명령은 경유 장비에서 차례로 실행합니다. "
-            "앞 명령(enable 등)이 비밀번호를 물으면 경유 enable 비밀번호(비우면 경유 장비 행의 enable_password, "
+            "{port}를 빼면 22번으로, {username}을 빼면 경유 장비에 로그인된 계정(예: root)으로 접속합니다. "
+            "여러 명령은 ; 로 구분하며(예: enable; ssh -l {username} {ip}), 마지막 명령이 장비에 접속하고 그 앞의 명령은 경유 장비에서 차례로 실행합니다. "
+            "앞 명령(enable·su 등)이 비밀번호를 물으면 경유 권한 상승 비밀번호(비우면 경유 장비 행의 enable_password, "
             "그것도 없으면 경유 장비 로그인 비밀번호)로 한 번 답하고, 다른 질문이나 오류가 나오면 그 장비는 멈춥니다."
         )
         self.jump_exit_command_edit = QLineEdit()
         self.jump_exit_command_edit.setObjectName("inspectorJumpExitCommandEdit")
         self.jump_exit_command_edit.setPlaceholderText(
-            "예: exit   여러 명령은 ; 로 구분 (예: quit; exit)"
+            "예: exit (여러 명령은 ; 로 구분)"
         )
         self.jump_exit_command_edit.setToolTip(
             "점검을 마친 장비에서 경유 장비로 나올 때 입력할 명령입니다. "
-            "여러 명령은 ; 로 구분해 차례로 입력하고, 경유 장비 프롬프트(접속 직후나 준비 명령을 마친 뒤)가 보이면 "
+            "여러 명령은 ; 로 구분해(예: quit; exit) 차례로 입력하고, 경유 장비 프롬프트(접속 직후나 준비 명령을 마친 뒤)가 보이면 "
             "남은 명령은 입력하지 않습니다. 준비 명령을 마친 프롬프트(예: enable 모드)로 돌아오면 그 상태로 다음 장비를 접속합니다. "
             "장비 프롬프트가 남아 있으면 첫 명령을 최대 2번 더 입력합니다."
         )
@@ -404,7 +418,7 @@ class InspectorTab(QWidget):
         jump_layout.addWidget(self.jump_username_edit, 1, 1)
         jump_layout.addWidget(QLabel("비밀번호"), 1, 2)
         jump_layout.addWidget(self.jump_password_edit, 1, 3)
-        jump_layout.addWidget(QLabel("경유 enable 비밀번호"), 2, 0)
+        jump_layout.addWidget(QLabel("경유 권한 상승 비밀번호"), 2, 0)
         jump_layout.addWidget(self.jump_enable_password_edit, 2, 1)
         jump_layout.addWidget(QLabel("경유 접속 명령"), 3, 0)
         jump_layout.addWidget(self.jump_command_edit, 3, 1, 1, 3)
@@ -501,7 +515,7 @@ class InspectorTab(QWidget):
         command_layout.addRow(required_label("실행할 명령"), self.command_text_edit)
 
         self.command_path_edit = QLineEdit()
-        self.command_path_edit.setPlaceholderText("사용자 명령 모드에서만 필요합니다")
+        self.command_path_edit.setPlaceholderText("명령 일괄 입력에서만 필요합니다")
         self.command_path_edit.textChanged.connect(self._handle_command_changed)
         self.command_file_row = QWidget()
         command_row = QHBoxLayout(self.command_file_row)
@@ -671,7 +685,7 @@ class InspectorTab(QWidget):
             "선택 열: username · enable_password · model (모델 전용 프로파일)\n"
             "방화벽·서버를 거쳐 접속: jump_host (경유 장비 IP) · jump_command (경유 접속 명령) · "
             "jump_exit_command (경유 종료 명령) · jump_port · jump_username · jump_password · "
-            "jump_enable_password (경유 장비 enable 비밀번호)"
+            "jump_enable_password (경유 권한 상승 비밀번호: enable·su·sudo)"
         )
         optional_columns.setObjectName("inspectorInventoryOptionalColumns")
         optional_columns.setWordWrap(True)

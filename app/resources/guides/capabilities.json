@@ -1108,7 +1108,7 @@
         "선택 model 열",
         "SSH 또는 Telnet 접속 정보",
         "공통 계정(Excel의 빈 계정 칸에 적용)",
-        "방화벽·서버를 거쳐 접속할 장비는 경유 장비 IP와 경유 접속·종료 명령(jump_host·jump_command·jump_exit_command 칸 또는 점검 화면의 경유 설정 일괄 적용, 여러 명령은 ;로 구분), 선택 jump_port·jump_username·jump_password·jump_enable_password(경유 장비에서 enable 등 준비 명령이 묻는 비밀번호). 경유 설정 일괄 적용에 경유 장비 IP·계정까지 넣으면 jump_host 칸이 빈 장비가 모두 그 경유 장비를 거칩니다",
+        "방화벽·서버를 거쳐 접속할 장비는 경유 장비 IP와 경유 접속·종료 명령(jump_host·jump_command·jump_exit_command 칸 또는 점검 화면의 경유 설정 일괄 적용, 여러 명령은 ;로 구분), 선택 jump_port·jump_username·jump_password·jump_enable_password(경유 권한 상승 비밀번호: 경유 장비에서 enable·su·sudo 등 준비 명령이 묻는 비밀번호). 장비 포트가 22가 아니면 경유 접속 명령에 {port}가 있어야 하고, {username}이 없으면 경유 장비에 로그인된 계정으로 접속합니다. 경유 설정 일괄 적용에 경유 장비 IP·계정까지 넣으면 jump_host 칸이 빈 장비가 모두 그 경유 장비를 거칩니다",
         "명령 일괄 입력에서는 TXT·XLS·XLSX·XLSM 명령 파일"
       ],
       "constraints": [
