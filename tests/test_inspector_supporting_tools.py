@@ -62,6 +62,15 @@ def test_inspector_options_leave_room_for_wider_windows_fonts(qapp, inspector_wo
     option_row = (tab.inventory_password_check, tab.common_account_check, tab.jump_commands_check)
     assert all(check.parentWidget() is option_row[0].parentWidget() for check in option_row)
 
+    # The jump host fields, once shown, must fit as well.
+    tab.jump_commands_check.setChecked(True)
+    tab.common_account_check.setChecked(True)
+    qapp.processEvents()
+    content = tab.top_scroll.widget().minimumSizeHint().width()
+    assert content * windows_font_factor <= tab.top_scroll.viewport().width()
+    tab.jump_commands_check.setChecked(False)
+    tab.common_account_check.setChecked(False)
+
 
 def _click_section(qapp, tab, section):
     button = section.toggle_button

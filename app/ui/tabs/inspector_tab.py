@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import os
 from dataclasses import replace
 from datetime import datetime
@@ -8,7 +9,7 @@ from threading import Event
 
 import pandas as pd
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QColor, QIcon
+from PySide6.QtGui import QColor, QIcon, QIntValidator
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFileDialog,
@@ -325,49 +326,94 @@ class InspectorTab(QWidget):
         ):
             edit.textChanged.connect(self._handle_common_account_changed)
 
-        # Devices reached from a firewall/server CLI: what to type there.
-        # Kept on the option row: another row would push 검증/실행 below the
-        # fold in small windows.
-        self.jump_commands_check = QCheckBox("경유 명령 일괄 적용")
+        # Devices reached from a firewall/server CLI: the jump host, its
+        # account and what to type there, once for every device. Kept on the
+        # option row: another row would push 검증/실행 below the fold in
+        # small windows.
+        self.jump_commands_check = QCheckBox("경유 설정 일괄 적용")
         self.jump_commands_check.setObjectName("inspectorJumpCommandsCheck")
         self.jump_commands_check.setToolTip(
-            "jump_host가 있는 장비(방화벽·서버를 거쳐 들어가는 장비)의 빈 jump_command·"
-            "jump_exit_command 칸에 적용합니다. 모든 장비가 같은 명령을 쓰면 여기에 한 번만 입력하세요. "
-            "칸에 값이 있는 장비는 칸의 값을 쓰고, 입력한 값은 저장하지 않습니다."
+            "방화벽·서버·스위치를 거쳐 들어가는 장비의 경유 장비 IP, 계정, 명령을 여기에 한 번만 입력합니다. "
+            "Excel에서 비어 있는 jump_* 칸에만 적용하고, 칸에 값이 있는 장비는 칸의 값을 씁니다. "
+            "입력한 값은 저장하지 않습니다."
         )
         option_row.insertWidget(option_row.count() - 1, self.jump_commands_check)
         self.jump_commands_fields = QWidget()
         self.jump_commands_fields.setObjectName("inspectorJumpCommandsFields")
-        jump_layout = QFormLayout(self.jump_commands_fields)
+        jump_layout = QGridLayout(self.jump_commands_fields)
         jump_layout.setContentsMargins(0, 0, 0, 0)
+        jump_layout.setHorizontalSpacing(8)
+        jump_layout.setColumnStretch(1, 1)
+        jump_layout.setColumnStretch(3, 1)
+
+        self.jump_host_edit = QLineEdit()
+        self.jump_host_edit.setObjectName("inspectorJumpHostEdit")
+        self.jump_host_edit.setPlaceholderText("예: 192.0.2.1 (비우면 Excel의 jump_host)")
+        self.jump_host_edit.setToolTip(
+            "모든 장비가 거쳐 갈 경유 장비 IP입니다. 넣으면 jump_host 칸이 빈 장비는 모두 이 장비를 거쳐 접속하고, "
+            "경유 장비 자신의 행은 바로 접속합니다. 바로 접속할 장비가 섞여 있으면 비워 두고 Excel의 jump_host 칸을 쓰세요."
+        )
+        self.jump_port_edit = QLineEdit()
+        self.jump_port_edit.setObjectName("inspectorJumpPortEdit")
+        self.jump_port_edit.setValidator(QIntValidator(1, 65535, self.jump_port_edit))
+        self.jump_port_edit.setPlaceholderText("22")
+        self.jump_port_edit.setMaximumWidth(90)
+        self.jump_port_edit.setToolTip("경유 장비 SSH 포트입니다. 비우면 경유 장비 행의 포트, 그 행이 없으면 22입니다.")
+        self.jump_username_edit = QLineEdit()
+        self.jump_username_edit.setObjectName("inspectorJumpUsernameEdit")
+        self.jump_username_edit.setPlaceholderText("비우면 경유 장비 행의 계정")
+        self.jump_password_edit = QLineEdit()
+        self.jump_password_edit.setObjectName("inspectorJumpPasswordEdit")
+        self.jump_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.jump_enable_password_edit = QLineEdit()
+        self.jump_enable_password_edit.setObjectName("inspectorJumpEnablePasswordEdit")
+        self.jump_enable_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.jump_enable_password_edit.setPlaceholderText("로그인 비밀번호와 다를 때만")
+        self.jump_enable_password_edit.setToolTip(
+            "경유 장비에서 enable 같은 준비 명령이 묻는 비밀번호입니다. "
+            "비우면 경유 장비 행의 enable_password, 그것도 없으면 경유 장비 로그인 비밀번호로 답합니다."
+        )
         self.jump_command_edit = QLineEdit()
         self.jump_command_edit.setObjectName("inspectorJumpCommandEdit")
         self.jump_command_edit.setPlaceholderText(
-            "예: ssh {username}@{ip}   여러 명령은 ; 로 구분 (예: config global; ssh {username}@{ip})"
+            "예: ssh {username}@{ip}   여러 명령은 ; 로 구분 (예: enable; ssh -l {username} {ip})"
         )
         self.jump_command_edit.setToolTip(
             "경유 장비 프롬프트에서 장비로 들어갈 때 입력할 명령입니다. "
             "{ip}·{port}·{username}은 장비 행의 값으로 바뀝니다. "
             "여러 명령은 ; 로 구분하며, 마지막 명령이 장비에 접속하고 그 앞의 명령은 경유 장비에서 차례로 실행합니다. "
-            "앞 명령이 비밀번호를 물으면 경유 장비 비밀번호로 답하고, 다른 질문이나 오류가 나오면 그 장비는 멈춥니다."
+            "앞 명령(enable 등)이 비밀번호를 물으면 경유 enable 비밀번호(비우면 경유 장비 행의 enable_password, "
+            "그것도 없으면 경유 장비 로그인 비밀번호)로 한 번 답하고, 다른 질문이나 오류가 나오면 그 장비는 멈춥니다."
         )
         self.jump_exit_command_edit = QLineEdit()
         self.jump_exit_command_edit.setObjectName("inspectorJumpExitCommandEdit")
         self.jump_exit_command_edit.setPlaceholderText(
-            "예: exit   여러 명령은 ; 로 구분 (예: exit; end)"
+            "예: exit   여러 명령은 ; 로 구분 (예: quit; exit)"
         )
         self.jump_exit_command_edit.setToolTip(
             "점검을 마친 장비에서 경유 장비로 나올 때 입력할 명령입니다. "
-            "여러 명령은 ; 로 구분해 차례로 입력하고, 경유 장비의 처음 프롬프트가 보이면 남은 명령은 입력하지 않습니다. "
-            "접속 명령에서 경유 장비 모드를 바꿨다면 되돌리는 명령(예: end)을 뒤에 넣으세요. "
+            "여러 명령은 ; 로 구분해 차례로 입력하고, 경유 장비 프롬프트(접속 직후나 준비 명령을 마친 뒤)가 보이면 "
+            "남은 명령은 입력하지 않습니다. 준비 명령을 마친 프롬프트(예: enable 모드)로 돌아오면 그 상태로 다음 장비를 접속합니다. "
             "장비 프롬프트가 남아 있으면 첫 명령을 최대 2번 더 입력합니다."
         )
-        jump_layout.addRow("경유 접속 명령", self.jump_command_edit)
-        jump_layout.addRow("경유 종료 명령", self.jump_exit_command_edit)
+        jump_layout.addWidget(QLabel("경유 장비 IP"), 0, 0)
+        jump_layout.addWidget(self.jump_host_edit, 0, 1)
+        jump_layout.addWidget(QLabel("포트"), 0, 2)
+        jump_layout.addWidget(self.jump_port_edit, 0, 3, Qt.AlignmentFlag.AlignLeft)
+        jump_layout.addWidget(QLabel("경유 계정"), 1, 0)
+        jump_layout.addWidget(self.jump_username_edit, 1, 1)
+        jump_layout.addWidget(QLabel("비밀번호"), 1, 2)
+        jump_layout.addWidget(self.jump_password_edit, 1, 3)
+        jump_layout.addWidget(QLabel("경유 enable 비밀번호"), 2, 0)
+        jump_layout.addWidget(self.jump_enable_password_edit, 2, 1)
+        jump_layout.addWidget(QLabel("경유 접속 명령"), 3, 0)
+        jump_layout.addWidget(self.jump_command_edit, 3, 1, 1, 3)
+        jump_layout.addWidget(QLabel("경유 종료 명령"), 4, 0)
+        jump_layout.addWidget(self.jump_exit_command_edit, 4, 1, 1, 3)
         inventory_layout.addWidget(self.jump_commands_fields)
         self.jump_commands_fields.hide()
         self.jump_commands_check.toggled.connect(self._toggle_jump_commands)
-        for edit in (self.jump_command_edit, self.jump_exit_command_edit):
+        for edit in self._jump_edits():
             edit.textChanged.connect(self._handle_jump_commands_changed)
         self.inventory_status_label = make_inline_status(
             "info", "대상 장비 목록 파일을 선택하거나 샘플을 생성하세요."
@@ -624,7 +670,8 @@ class InspectorTab(QWidget):
         optional_columns = QLabel(
             "선택 열: username · enable_password · model (모델 전용 프로파일)\n"
             "방화벽·서버를 거쳐 접속: jump_host (경유 장비 IP) · jump_command (경유 접속 명령) · "
-            "jump_exit_command (경유 종료 명령) · jump_port · jump_username · jump_password"
+            "jump_exit_command (경유 종료 명령) · jump_port · jump_username · jump_password · "
+            "jump_enable_password (경유 장비 enable 비밀번호)"
         )
         optional_columns.setObjectName("inspectorInventoryOptionalColumns")
         optional_columns.setWordWrap(True)
@@ -862,28 +909,64 @@ class InspectorTab(QWidget):
 
     def _toggle_jump_commands(self, enabled: bool) -> None:
         self.jump_commands_fields.setVisible(enabled)
-        self._invalidate_validation("경유 명령 일괄 적용 여부가 변경되었습니다. 다시 검증하세요.")
+        self._invalidate_validation("경유 설정 일괄 적용 여부가 변경되었습니다. 다시 검증하세요.")
         self._update_run_action_state()
 
     def _handle_jump_commands_changed(self) -> None:
         if self.jump_commands_check.isChecked():
-            self._invalidate_validation("경유 명령이 변경되었습니다. 다시 검증하세요.")
+            self._invalidate_validation("경유 설정이 변경되었습니다. 다시 검증하세요.")
         self._update_run_action_state()
 
-    def _jump_command_defaults(self) -> dict[str, str] | None:
-        """Jump commands that fill the blank cells of devices behind a jump host."""
+    def _jump_edits(self) -> tuple[QLineEdit, ...]:
+        return (
+            self.jump_host_edit,
+            self.jump_port_edit,
+            self.jump_username_edit,
+            self.jump_password_edit,
+            self.jump_enable_password_edit,
+            self.jump_command_edit,
+            self.jump_exit_command_edit,
+        )
+
+    def _jump_defaults(self) -> dict[str, str] | None:
+        """Jump host values that fill blank jump_* cells, never saved to disk."""
         if not self.jump_commands_check.isChecked():
             return None
         values = {
+            "jump_host": self.jump_host_edit.text().strip(),
+            "jump_port": self.jump_port_edit.text().strip(),
+            "jump_username": self.jump_username_edit.text().strip(),
+            # Passwords are taken as typed, like the common account's.
+            "jump_password": self.jump_password_edit.text(),
+            "jump_enable_password": self.jump_enable_password_edit.text(),
             "jump_command": self.jump_command_edit.text().strip(),
             "jump_exit_command": self.jump_exit_command_edit.text().strip(),
         }
         values = {key: value for key, value in values.items() if value}
         return values or None
 
+    def _jump_defaults_problem(self) -> tuple[str, QLineEdit] | None:
+        """What is wrong with the typed jump host values, and where."""
+        values = self._jump_defaults()
+        if not values:
+            return (
+                "경유 장비 IP, 계정, 명령 중 필요한 값을 입력하세요. 쓰지 않으면 '경유 설정 일괄 적용'을 끄세요.",
+                self.jump_host_edit,
+            )
+        host = values.get("jump_host", "")
+        if host:
+            try:
+                ipaddress.ip_address(host)
+            except ValueError:
+                return (f"경유 장비 IP 형식이 아닙니다: {host}", self.jump_host_edit)
+        port = values.get("jump_port", "")
+        if port and not (port.isdigit() and 1 <= int(port) <= 65535):
+            return (f"경유 장비 포트는 1~65535 숫자입니다: {port}", self.jump_port_edit)
+        return None
+
     def _inventory_defaults(self) -> dict[str, str] | None:
         """Everything typed in this screen that fills blank inventory cells."""
-        values = {**(self._default_credentials() or {}), **(self._jump_command_defaults() or {})}
+        values = {**(self._default_credentials() or {}), **(self._jump_defaults() or {})}
         return values or None
 
     def _default_credentials(self) -> dict[str, str] | None:
@@ -1403,13 +1486,11 @@ class InspectorTab(QWidget):
             )
             mark_missing(self.common_password_edit)
             return
-        if self.jump_commands_check.isChecked() and not self._jump_command_defaults():
-            set_inline_status(
-                self.validation_status_label,
-                "warning",
-                "경유 접속 명령이나 경유 종료 명령을 입력하세요. 쓰지 않으면 '경유 명령 일괄 적용'을 끄세요.",
-            )
-            mark_missing(self.jump_command_edit)
+        jump_problem = self._jump_defaults_problem() if self.jump_commands_check.isChecked() else None
+        if jump_problem is not None:
+            message, edit = jump_problem
+            set_inline_status(self.validation_status_label, "warning", message)
+            mark_missing(edit)
             return
         self._set_missing_profile(None)
         default_credentials = self._inventory_defaults()
@@ -1564,8 +1645,13 @@ class InspectorTab(QWidget):
         )
         if self._default_credentials():
             scope += "Excel에서 비어 있는 계정·비밀번호 칸에는 공통 계정을 씁니다. "
-        if self._jump_command_defaults():
-            scope += "경유 장비를 거치는 장비의 빈 경유 명령 칸에는 화면에 입력한 명령을 씁니다. "
+        jump_defaults = self._jump_defaults() or {}
+        if jump_defaults.get("jump_host"):
+            scope += (
+                f"jump_host가 빈 장비는 모두 경유 장비 {jump_defaults['jump_host']}를 거쳐 접속합니다. "
+            )
+        if jump_defaults:
+            scope += "경유 장비를 거치는 장비의 빈 경유 설정 칸에는 화면에 입력한 값을 씁니다. "
         if self.jump_sessions_spin.value() > 1 and not first_device_only:
             scope += (
                 f"경유 장비 하나에 SSH 세션을 최대 {self.jump_sessions_spin.value()}개까지 "
@@ -1723,8 +1809,7 @@ class InspectorTab(QWidget):
             self.common_username_edit,
             self.common_password_edit,
             self.common_enable_edit,
-            self.jump_command_edit,
-            self.jump_exit_command_edit,
+            *self._jump_edits(),
         ):
             edit.setReadOnly(locked)
         for widget in (

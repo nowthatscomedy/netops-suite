@@ -50,11 +50,12 @@ JUMP_COLUMNS: tuple[tuple[str, str], ...] = (
     ("jump_port", "경유 포트"),
     ("jump_username", "경유 계정"),
     ("jump_password", "경유 비밀번호"),
+    ("jump_enable_password", "경유 enable 비밀번호"),
     ("jump_command", "경유 접속 명령"),
     ("jump_exit_command", "경유 종료 명령"),
 )
 JUMP_HEADERS = dict(JUMP_COLUMNS)
-SECRET_COLUMNS = frozenset({"password", "enable_password", "jump_password"})
+SECRET_COLUMNS = frozenset({"password", "enable_password", "jump_password", "jump_enable_password"})
 _KNOWN_KEYS = {key for key, _header, _required in BASE_COLUMNS} | {"vendor", "os"}
 _DEFAULT_PORTS = {"ssh": 22, "telnet": 23}
 _INVALID_BRUSH = QBrush(QColor("#fde8e4"))
@@ -198,8 +199,9 @@ class InventoryEditorDialog(QDialog):
             tooltip=(
                 "방화벽이나 서버에 먼저 SSH로 접속한 뒤 그 CLI에서 명령으로 들어가는 장비용 열을 추가합니다. "
                 "경유 접속 명령(예: ssh {username}@{ip})과 경유 종료 명령(예: exit)은 장비마다 적거나, "
-                "여러 명령은 ; 로 구분합니다(예: config global; ssh {username}@{ip} / exit; end). "
-                "비워 두고 점검 화면의 '경유 명령 일괄 적용'에서 한 번에 입력합니다. "
+                "여러 명령은 ; 로 구분합니다(예: enable; ssh -l {username} {ip}). "
+                "enable 비밀번호가 로그인 비밀번호와 다르면 경유 enable 비밀번호 칸에 적습니다. "
+                "비워 두고 점검 화면의 '경유 설정 일괄 적용'에서 한 번에 입력합니다. "
                 "경유 장비가 이 목록의 한 행이면 경유 계정은 비워 둬도 그 행의 계정을 씁니다."
             ),
             object_name="inventoryEditorJumpColumnsButton",

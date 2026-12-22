@@ -349,6 +349,7 @@ def test_inspector_hidden_execution_options_are_forwarded_and_locked(qapp, tmp_p
     assert request.inventory_password == "secret"
     assert tab._inspector_running
     assert not tab.jump_sessions_spin.isEnabled()
+    assert all(edit.isReadOnly() for edit in tab._jump_edits())
     assert not tab.inventory_password_check.isEnabled()
     assert tab.cancel_button.isEnabled()
     tab._cancel_inspector()

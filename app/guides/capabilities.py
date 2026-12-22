@@ -500,7 +500,7 @@ DEFAULT_FEATURE_CAPABILITIES: tuple[FeatureCapability, ...] = (
         ),
         intents=("여러 네트워크 장비 점검", "장비 구성 백업", "Excel 장비 접속", "방화벽을 거쳐 내부 장비 점검"),
         operations=("점검", "백업과 이전 백업 비교", "점검+백업", "명령 일괄 입력", "실패한 장비만 다시 실행"),
-        inputs=("장비 목록 Excel 또는 표에서 만든 목록", "선택 model 열", "SSH 또는 Telnet 접속 정보", "공통 계정(Excel의 빈 계정 칸에 적용)", "방화벽·서버를 거쳐 접속할 장비는 jump_host 열에 경유 장비 IP와 경유 접속·종료 명령(jump_command·jump_exit_command 칸 또는 점검 화면의 경유 명령 일괄 적용, 여러 명령은 ;로 구분), 선택 jump_port·jump_username·jump_password", "명령 일괄 입력에서는 TXT·XLS·XLSX·XLSM 명령 파일"),
+        inputs=("장비 목록 Excel 또는 표에서 만든 목록", "선택 model 열", "SSH 또는 Telnet 접속 정보", "공통 계정(Excel의 빈 계정 칸에 적용)", "방화벽·서버를 거쳐 접속할 장비는 경유 장비 IP와 경유 접속·종료 명령(jump_host·jump_command·jump_exit_command 칸 또는 점검 화면의 경유 설정 일괄 적용, 여러 명령은 ;로 구분), 선택 jump_port·jump_username·jump_password·jump_enable_password(경유 장비에서 enable 등 준비 명령이 묻는 비밀번호). 경유 설정 일괄 적용에 경유 장비 IP·계정까지 넣으면 jump_host 칸이 빈 장비가 모두 그 경유 장비를 거칩니다", "명령 일괄 입력에서는 TXT·XLS·XLSX·XLSM 명령 파일"),
         constraints=(
             "명령 일괄 입력은 실행 전 반드시 먼저 검증합니다.",
             "모델 프로파일은 공백과 대소문자를 정규화한 뒤 정확히 일치할 때만 적용합니다.",
@@ -524,7 +524,7 @@ DEFAULT_FEATURE_CAPABILITIES: tuple[FeatureCapability, ...] = (
         support=SupportLevel.PARTIAL,
         operations=("Excel의 장비별 값을 명령 패턴에 치환", "설정 명령 만들기에서 보낸 장비별 CLI를 같은 IP 장비에 실행", "치환된 명령 사전 검증", "조회 명령 실행"),
         inputs=("장비 목록 Excel에 new_hostname 열을 추가합니다.", "TXT 명령 파일에서 hostname {{ new_hostname }} 형식을 사용합니다."),
-        constraints=("실행 전에 먼저 검증하여 대상 장비 수, 명령 수와 치환 변수를 확인합니다.", "현재 화면에서는 장비 목록 Excel의 개별 행을 선택할 수 없으며 유효한 전체 행이 대상입니다.", "프롬프트를 바꾸는 설정 모드 명령과 호스트네임 변경의 안전한 실행은 현재 검증되지 않았으므로 NetOps 내부 기능이 직접 적용한다고 안내하면 안 됩니다.", "비밀번호, enable_password와 jump_password는 명령 치환 변수로 사용할 수 없습니다."),
+        constraints=("실행 전에 먼저 검증하여 대상 장비 수, 명령 수와 치환 변수를 확인합니다.", "현재 화면에서는 장비 목록 Excel의 개별 행을 선택할 수 없으며 유효한 전체 행이 대상입니다.", "프롬프트를 바꾸는 설정 모드 명령과 호스트네임 변경의 안전한 실행은 현재 검증되지 않았으므로 NetOps 내부 기능이 직접 적용한다고 안내하면 안 됩니다.", "비밀번호, enable_password, jump_password와 jump_enable_password는 명령 치환 변수로 사용할 수 없습니다."),
         risk=FeatureRisk.HIGH,
         tools=("inspector_profiles_list",),
         steps=("변경 전 백업을 먼저 수행합니다.", "장비 목록 Excel에 new_hostname 열과 장비별 새 이름을 입력합니다.", "TXT 명령 파일에 hostname {{ new_hostname }}를 작성합니다.", "명령 일괄 입력을 선택하고 먼저 검증하여 렌더링 범위를 확인합니다."),

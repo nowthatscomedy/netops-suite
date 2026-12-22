@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLineEdit
 
 from app.ui.dialogs.inspector_profile_dialog import InspectorProfileDialog
 from app.ui.dialogs.inventory_editor_dialog import InventoryEditorDialog
@@ -478,10 +479,27 @@ def test_jump_commands_typed_once_are_passed_with_the_common_account(qapp, tmp_p
         assert tab.jump_commands_fields.isHidden()
         tab.jump_commands_check.setChecked(True)
         assert not tab.jump_commands_fields.isHidden()
+        assert tab.jump_commands_check.text() == "경유 설정 일괄 적용"
         tab._validate_inventory()
-        assert "경유 접속 명령이나 경유 종료 명령을 입력하세요" in tab.validation_status_label.text()
+        assert "경유 장비 IP, 계정, 명령 중 필요한 값을 입력하세요" in tab.validation_status_label.text()
         assert service.loads == []
 
+        tab.jump_host_edit.setText("fw01")
+        tab._validate_inventory()
+        assert "경유 장비 IP 형식이 아닙니다: fw01" in tab.validation_status_label.text()
+        assert service.loads == []
+        tab.jump_host_edit.setText(" 192.0.2.1 ")
+        tab.jump_port_edit.setText("0")
+        tab._validate_inventory()
+        assert "포트는 1~65535" in tab.validation_status_label.text()
+        assert service.loads == []
+
+        tab.jump_port_edit.setText("2222")
+        tab.jump_username_edit.setText(" netadmin ")
+        tab.jump_password_edit.setText("fw-pass")
+        tab.jump_enable_password_edit.setText("core-secret")
+        assert tab.jump_password_edit.echoMode() == QLineEdit.EchoMode.Password
+        assert tab.jump_enable_password_edit.echoMode() == QLineEdit.EchoMode.Password
         tab.jump_command_edit.setText(" ssh {username}@{ip} ")
         tab.jump_exit_command_edit.setText("exit")
         tab.common_account_check.setChecked(True)
@@ -489,6 +507,11 @@ def test_jump_commands_typed_once_are_passed_with_the_common_account(qapp, tmp_p
         tab._validate_inventory()
         assert service.loads[-1][2] == {
             "password": "pw",
+            "jump_host": "192.0.2.1",
+            "jump_port": "2222",
+            "jump_username": "netadmin",
+            "jump_password": "fw-pass",
+            "jump_enable_password": "core-secret",
             "jump_command": "ssh {username}@{ip}",
             "jump_exit_command": "exit",
         }

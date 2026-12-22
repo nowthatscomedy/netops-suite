@@ -68,7 +68,18 @@ class InspectorRunRequest:
 
 INVENTORY_CREDENTIAL_COLUMNS = ("username", "password", "enable_password")
 # Commands for devices reached through a jump host; filled only on those rows.
-INVENTORY_JUMP_COMMAND_COLUMNS = ("jump_command", "jump_exit_command")
+# Jump host values typed once in the inspector screen; they fill the blank
+# cells of rows that go through a jump host.
+INVENTORY_JUMP_COLUMNS = (
+    "jump_port",
+    "jump_username",
+    "jump_password",
+    "jump_enable_password",
+    "jump_command",
+    "jump_exit_command",
+)
+# Taken as typed: a password may start or end with a space.
+_UNSTRIPPED_JUMP_COLUMNS = frozenset({"jump_password", "jump_enable_password"})
 
 
 @dataclass(slots=True)
@@ -847,8 +858,10 @@ class InspectorService:
     def _fill_default_credentials(cls, df, defaults: dict[str, str]):
         """Put app-entered values into blank inventory cells only.
 
-        Account values go to every row; jump commands only to the rows that
-        name a jump_host, so devices connected directly stay as they are.
+        Account values go to every row. A jump host IP typed in the app goes
+        to every row whose jump_host is blank, except the jump host's own
+        row. The other jump values then go only to the rows that name a
+        jump_host, so devices connected directly stay as they are.
         """
         filled = df.copy()
         for column in INVENTORY_CREDENTIAL_COLUMNS:
@@ -861,10 +874,22 @@ class InspectorService:
             series = filled[column].astype(object)
             blank = series.map(lambda cell: cls._cell_text(cell) == "")
             filled[column] = series.where(~blank, value)
+        jump_host = str(defaults.get("jump_host") or "").strip()
+        if jump_host:
+            if "jump_host" not in filled.columns:
+                filled["jump_host"] = ""
+            series = filled["jump_host"].astype(object)
+            blank = series.map(lambda cell: cls._cell_text(cell) == "")
+            # The jump host's own row is connected directly.
+            ips = filled["ip"] if "ip" in filled.columns else series
+            own_row = ips.map(lambda cell: cls._cell_text(cell) == jump_host)
+            filled["jump_host"] = series.where(~(blank & ~own_row), jump_host)
         if "jump_host" in filled.columns:
             jumped = filled["jump_host"].map(lambda cell: cls._cell_text(cell) != "")
-            for column in INVENTORY_JUMP_COMMAND_COLUMNS:
-                value = str(defaults.get(column) or "").strip()
+            for column in INVENTORY_JUMP_COLUMNS:
+                value = str(defaults.get(column) or "")
+                if column not in _UNSTRIPPED_JUMP_COLUMNS:
+                    value = value.strip()
                 if not value:
                     continue
                 if column not in filled.columns:

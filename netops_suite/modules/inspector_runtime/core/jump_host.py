@@ -35,16 +35,24 @@ before):
 ``jump_port``          SSH port of the jump host (default: that row's port or 22)
 ``jump_username``      jump host account (default: the jump host's own row)
 ``jump_password``      jump host password (default: the jump host's own row)
+``jump_enable_password``  answer when a preparation command such as
+                       ``enable`` asks for a password (default: the jump
+                       host's own ``enable_password``; without one, the
+                       jump host password is used)
 ``jump_command``       required: what to type on the jump host to reach the
                        device, with ``{ip}``, ``{port}`` and ``{username}``
                        placeholders, e.g. ``ssh {username}@{ip}``. Several
                        commands are separated by ``;`` or a line break: the
                        ones before the last prepare the jump host (for
-                       example ``config global``), the last one connects.
+                       example ``enable`` or ``config global``), the last
+                       one connects.
 ``jump_exit_command``  required: what to type to leave the device and get
                        back to the jump host, e.g. ``exit``. Several commands
-                       are separated the same way; the ones after leaving the
-                       device put the jump host back (for example ``end``).
+                       are separated the same way. Typing stops at the jump
+                       host's prompt: its first one, or the one the
+                       preparation commands left it at. In the second case
+                       the jump host stays prepared, and the next device with
+                       the same preparation commands skips them.
 """
 from __future__ import annotations
 
@@ -70,6 +78,7 @@ JUMP_COLUMNS: tuple[str, ...] = (
     "jump_port",
     "jump_username",
     "jump_password",
+    "jump_enable_password",
     "jump_command",
     "jump_exit_command",
 )
@@ -77,7 +86,7 @@ JUMP_COLUMNS: tuple[str, ...] = (
 JUMP_COMMAND_COLUMNS: tuple[str, ...] = ("jump_command", "jump_exit_command")
 # Filled in from the jump host's own inventory row; not typed by users.
 _JUMP_INHERITED_COLUMNS = ("jump_legacy_ssh", "jump_ssh_host_key_sha256")
-JUMP_SECRET_COLUMNS = frozenset({"jump_password"})
+JUMP_SECRET_COLUMNS = frozenset({"jump_password", "jump_enable_password"})
 JUMP_COMMAND_FIELDS = ("ip", "port", "username")
 
 # Prompt of the jump host: firewalls and servers end it with one of these.
@@ -95,7 +104,8 @@ _COMMAND_SPLIT_RE = re.compile(r"[;\r\n]+")
 # A preparation command the jump host did not accept.
 _STEP_ERROR_RE = re.compile(
     r"(?i)(unknown command|invalid (input|command)|unrecognized command|incomplete command|"
-    r"ambiguous command|command not found|syntax error|command fail|permission denied|access denied)"
+    r"ambiguous command|command not found|syntax error|command fail|permission denied|access denied|"
+    r"bad secret|bad password|incorrect password|wrong password|authentication fail)"
 )
 
 # The jump host only types what a person would; these defaults fill in for
@@ -303,6 +313,7 @@ def resolve_jump_columns(rows: list[dict[str, Any]]) -> list[str]:
                 "jump_port": cell_text(jump_row.get("port")),
                 "jump_username": cell_text(jump_row.get("username")),
                 "jump_password": cell_text(jump_row.get("password")),
+                "jump_enable_password": cell_text(jump_row.get("enable_password")),
                 "jump_legacy_ssh": cell_text(jump_row.get("legacy_ssh")),
                 "jump_ssh_host_key_sha256": cell_text(jump_row.get("ssh_host_key_sha256")),
             }
@@ -321,7 +332,8 @@ def resolve_jump_columns(rows: list[dict[str, Any]]) -> list[str]:
         if not cell_text(row.get("jump_username")):
             problems.append(
                 f"경유 장비 {host}의 계정을 찾을 수 없습니다 (장비 {ip}). "
-                "jump_username·jump_password 칸을 채우거나 경유 장비를 장비 목록에 한 행으로 넣으세요."
+                "jump_username·jump_password 칸이나 점검 화면의 '경유 설정 일괄 적용'에 경유 계정을 넣거나, "
+                "경유 장비를 장비 목록에 한 행으로 넣으세요."
             )
             continue
         command = cell_text(row.get("jump_command"))
@@ -448,6 +460,11 @@ class JumpHostSession:
         # Jump host prompt just before the connect command; differs from
         # ``prompt`` when preparation commands changed the jump host's mode.
         self.hop_base_prompt = ""
+        # Preparation commands of the current device, and the jump host state
+        # a finished device left behind: (those commands, the prompt they
+        # led to) while the shell still sits at that prompt.
+        self._hop_steps: tuple[str, ...] = ()
+        self._prepared: tuple[tuple[str, ...], str] | None = None
         self._fatal_error = ""
         self._connect_failures = 0
         self._max_connect_failures = max(1, int(max_connect_failures))
@@ -623,6 +640,7 @@ class JumpHostSession:
         self.channel = None
         self.client = None
         self.hop_prompt = ""
+        self._prepared = None
         for resource in (channel, client):
             if resource is None:
                 continue
@@ -668,20 +686,38 @@ class JumpHostSession:
         """Type the device's jump commands on the jump host and log in.
 
         The commands before the last one prepare the jump host; the last one
-        connects to the device. Returns the transcript. On success
-        ``hop_prompt`` holds the device prompt and the shell sits at it.
+        connects to the device. When the previous device left the jump host
+        prepared by the same commands, they are not typed again. Returns the
+        transcript. On success ``hop_prompt`` holds the device prompt and the
+        shell sits at it.
         """
-        self.ensure_connected()
         device_prompt_re = prompt_re or re.compile(JUMP_PROMPT_PATTERN)
         ip = cell_text(device.get("ip"))
         *steps, command = render_hop_commands(cell_text(device.get("jump_command")), device)
         username = cell_text(device.get("username"))
         password = cell_text(device.get("password"))
+        enable_password = cell_text(device.get("jump_enable_password"))
         seconds = float(hop_timeout or max(self.timeout * 3, 30.0))
+        prepared, self._prepared = self._prepared, None
+        if prepared is not None and prepared[0] != tuple(steps):
+            # Another device's preparation left the jump host in its mode,
+            # and nobody wrote down how to undo it: sign in afresh.
+            self._log(f"{ip} 준비 명령이 이전 장비와 달라 경유 장비 세션을 다시 엽니다")
+            self.close()
+            prepared = None
+        if prepared is not None and not self.connected:
+            prepared = None
+        self.ensure_connected()
         self.read()  # drop anything left from the previous device
-        self.hop_base_prompt = self.prompt
-        for step in steps:
-            self.hop_base_prompt = self._run_jump_step(ip, step, seconds)
+        self._hop_steps = tuple(steps)
+        if prepared is not None:
+            self.hop_base_prompt = prepared[1]
+            self._say(f"[{ip}] 경유 장비 {self.spec.label}가 이미 준비되어 준비 명령을 건너뜁니다")
+            self._log(f"{ip} 준비 명령 생략", f"이전 장비에서 준비한 상태 그대로 (프롬프트: {prepared[1]})")
+        else:
+            self.hop_base_prompt = self.prompt
+            for step in steps:
+                self.hop_base_prompt = self._run_jump_step(ip, step, seconds, enable_password)
         base_prompt = self.hop_base_prompt
         self._say(f"[{ip}] 경유 장비 {self.spec.label}에서 접속: {command}")
         self._log(f"{ip} 접속 명령", command)
@@ -726,7 +762,7 @@ class JumpHostSession:
                 logged_in = sent_password or sent_username
                 if stripped in (base_prompt, self.prompt) and not logged_in:
                     # The command ended and the jump host prompt is back.
-                    self._fail_hop(ip, buffer, "", back_at_jump=True)
+                    self._fail_hop(ip, buffer, "", back_at=stripped)
                 if not chunk:
                     self.hop_prompt = stripped
                     self._log(f"{ip} 접속 완료", buffer)
@@ -741,13 +777,19 @@ class JumpHostSession:
                 self._fail_hop(ip, buffer, f"{int(seconds)}초 동안 장비 프롬프트가 나오지 않았습니다.")
             self._sleep()
 
-    def _run_jump_step(self, ip: str, command: str, seconds: float) -> str:
+    def _run_jump_step(self, ip: str, command: str, seconds: float, enable_password: str = "") -> str:
         """Run one preparation command on the jump host; return the prompt after it.
 
-        A password question is answered with the jump host password, once.
-        Any other question, an error reply or no prompt stops the device:
-        the program never answers what the user did not write down.
+        A password question (``enable``, ``sudo -i``) is answered once, with
+        the jump host's enable password when there is one and otherwise with
+        its login password. Any other question, an error reply or no prompt
+        stops the device: the program never answers what the user did not
+        write down.
         """
+        if enable_password:
+            answer, column = enable_password, "jump_enable_password(경유 장비 enable 비밀번호)"
+        else:
+            answer, column = self.spec.password, "jump_password 또는 jump_enable_password"
         self.read()
         self._say(f"[{ip}] 경유 장비 {self.spec.label}에서 준비 명령: {command}")
         self._log(f"{ip} 준비 명령", command)
@@ -765,9 +807,9 @@ class JumpHostSession:
                 if sent_password:
                     self._fail_step(
                         ip, command, buffer,
-                        "경유 장비가 비밀번호를 다시 묻습니다. jump_password를 확인하세요.",
+                        f"경유 장비가 비밀번호를 다시 묻습니다. {column}를 확인하세요.",
                     )
-                self.send(self.spec.password + "\n")
+                self.send(answer + "\n")
                 sent_password = True
                 mark = len(buffer)
                 continue
@@ -784,7 +826,10 @@ class JumpHostSession:
             ):
                 reply = "\n".join(_LINE_SPLIT_RE.split(buffer)[1:-1])
                 if _STEP_ERROR_RE.search(reply):
-                    self._fail_step(ip, command, buffer, "경유 장비가 명령을 받아들이지 않았습니다.")
+                    reason = "경유 장비가 명령을 받아들이지 않았습니다."
+                    if sent_password:
+                        reason = f"경유 장비가 비밀번호를 받아들이지 않았습니다. {column}를 확인하세요."
+                    self._fail_step(ip, command, buffer, reason)
                 self._log(f"{ip} 준비 명령 완료", buffer)
                 return stripped
             if not self.connected:
@@ -815,14 +860,22 @@ class JumpHostSession:
         reason: str,
         *,
         retryable: bool = True,
-        back_at_jump: bool = False,
+        back_at: str = "",
     ) -> None:
+        """Report a failed hop; ``back_at`` is the jump host prompt it ended at."""
         self._log(f"{ip} 경유 접속 실패", buffer)
         detail = self._error_detail(buffer)
-        if self.hop_base_prompt and self.hop_base_prompt != self.prompt:
+        prepared_mode = bool(self.hop_base_prompt) and self.hop_base_prompt != self.prompt
+        if back_at:
+            if prepared_mode and back_at == self.hop_base_prompt:
+                # Still where the preparation commands led: keep it ready.
+                self._prepared = (self._hop_steps, self.hop_base_prompt)
+            elif back_at != self.prompt:
+                self.close()
+        elif prepared_mode:
             # Preparation commands left the jump host in another mode.
             self.close()
-        elif not back_at_jump:
+        else:
             self._return_to_jump_prompt()
         message = f"경유 장비 {self.spec.label}에서 {ip} 접속 실패"
         if reason:
@@ -851,17 +904,21 @@ class JumpHostSession:
     ) -> bool:
         """Leave the device with the user's exit commands; stop at the jump host.
 
-        The commands are typed in order, and typing stops as soon as the jump
-        host's first prompt is back, so a command can never log out of the
-        jump host itself. While a device prompt is still showing after the
-        last one (``exit`` from enable mode lands in user mode), the first
-        command is typed up to ``repeats`` more times. When the jump host's
-        first prompt does not come back, the session is closed and reopened
-        for the next device.
+        The commands are typed in order, and typing stops as soon as a jump
+        host prompt is back (its first one, or the one the preparation
+        commands led to), so a command can never log out of the jump host
+        itself. Back at the prepared prompt, the jump host stays prepared for
+        the next device. While a device prompt is still showing after the
+        last command (``exit`` from enable mode lands in user mode), the first
+        command is typed up to ``repeats`` more times. When no jump host
+        prompt comes back, the session is closed and reopened for the next
+        device.
         """
         self.hop_prompt = ""
         base_prompt = self.hop_base_prompt or self.prompt
+        steps = self._hop_steps
         self.hop_base_prompt = ""
+        self._hop_steps = ()
         if not self.connected:
             self.close()
             return False
@@ -894,14 +951,13 @@ class JumpHostSession:
             if where == "jump":
                 self._log("장비 종료, 경유 장비로 복귀", transcript)
                 return True
-        if where == "base":
-            self._log(
-                "경유 장비가 처음과 다른 프롬프트에 있어 세션을 다시 엽니다. "
-                "jump_exit_command 끝에 경유 장비를 되돌리는 명령(예: end)을 넣으세요",
-                transcript,
-            )
-        else:
-            self._log("경유 장비 프롬프트로 돌아오지 못해 세션을 다시 엽니다", transcript)
+            if where == "base":
+                # Back where the preparation commands led (enable mode, a
+                # context): the next device with the same ones starts here.
+                self._prepared = (steps, base_prompt)
+                self._log("장비 종료, 준비 명령을 마친 경유 장비 프롬프트로 복귀", transcript)
+                return True
+        self._log("경유 장비 프롬프트로 돌아오지 못해 세션을 다시 엽니다", transcript)
         self.close()
         return False
 

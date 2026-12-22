@@ -151,7 +151,9 @@ def validate_dataframe(
 
     # A blank password cell means the device has no password: some devices
     # (for example AxGate without a login password) open straight to the CLI.
-    for column in ("username", "password", "enable_password", "jump_username", "jump_password"):
+    for column in (
+        "username", "password", "enable_password", "jump_username", "jump_password", "jump_enable_password",
+    ):
         if column in normalized_df.columns:
             normalized_df[column] = normalized_df[column].map(_credential_text)
 

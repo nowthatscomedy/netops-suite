@@ -13,7 +13,7 @@ from .custom_exceptions import ValidationError
 
 
 VARIABLE_NAME_PATTERN = re.compile(r"^[a-z_][a-z0-9_]*$")
-FORBIDDEN_VARIABLES = {"password", "enable_password", "jump_password"}
+FORBIDDEN_VARIABLES = {"password", "enable_password", "jump_password", "jump_enable_password"}
 FORBIDDEN_SUBSTITUTION_CHARACTERS = frozenset(";&|<>")
 MAX_REPORTED_ERRORS = 20
 
