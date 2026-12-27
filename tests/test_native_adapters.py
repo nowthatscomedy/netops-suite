@@ -12,6 +12,7 @@ from app.models.network_models import NetworkAdapterInfo
 from app.services import network_interface_service as service_module
 from app.services.native_adapters import (
     _IF_OPER_STATUS, Address, InstalledAdapter, Interface, format_link_speed, list_native_adapters, merge_adapters,
+    read_installed_adapters, read_interfaces,
 )
 from app.services.network_interface_service import NetworkInterfaceService
 from app.services.powershell_service import PowerShellService
@@ -169,4 +170,17 @@ def test_windows_and_powershell_agree_on_this_pc():
         if not differences:
             break
         time.sleep(5)
-    assert differences == []
+    if differences:
+        # Names and kinds only: enough to see which side is wrong on that PC.
+        listed = service.powershell.run(
+            "Get-NetAdapter -IncludeHidden | Select-Object Name, InterfaceDescription, InterfaceGuid, Hidden, "
+            "Virtual, HardwareInterface, ConnectorPresent, Status | ConvertTo-Json -Compress"
+        ).stdout
+        interfaces = read_interfaces()
+        installed = read_installed_adapters(frozenset(interface.guid for interface in interfaces))
+        pytest.fail("\n".join([
+            *differences, "PowerShell:", listed, "Windows:",
+            *(f"{item.guid} {item.name!r} {item.description!r} {item.status}" for item in interfaces),
+            "Registry:",
+            *(f"{item.guid} {item.description!r} hidden={item.hidden} {item.state!r}" for item in installed),
+        ]))
