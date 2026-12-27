@@ -58,6 +58,30 @@ def test_visible_adapters_are_listed_like_get_netadapter():
     assert adapters[1].dns_servers == ["10.0.0.53"]
 
 
+def test_adapters_windows_only_remembers_are_left_out_and_temporary_ones_are_listed():
+    """What a Windows build machine with Docker reports."""
+    nat = "{0000000A-0000-0000-0000-000000000000}"
+    layer = "{0000000B-0000-0000-0000-000000000000}"
+    interfaces = [
+        _interface(LAN, "Ethernet 3"),
+        _interface(GONE, "Ethernet", status="Not Present"),
+        _interface(OFF, "USB", status="Not Present"),
+        _interface(WIFI, "Wi-Fi", status="Not Present"),
+        _interface(nat, "vEthernet (nat)"),
+        _interface(layer, "vEthernet (nat)-QoS Packet Scheduler-0000"),
+        _interface(HIDDEN, "Loopback Pseudo-Interface 1", interface_type=24),
+    ]
+    installed = [
+        InstalledAdapter(LAN, "Network Adapter", hidden=False),
+        InstalledAdapter(GONE, "Network Adapter", hidden=False, name="Ethernet", state="missing"),
+        InstalledAdapter(OFF, "USB", hidden=False, name="USB", state="disabled"),
+        InstalledAdapter(WIFI, "Wi-Fi device", hidden=False, name="Wi-Fi", state="present"),
+    ]
+    assert [(adapter.name, adapter.status) for adapter in merge_adapters(interfaces, installed)] == [
+        ("Ethernet 3", "Up"), ("USB", "Disabled"), ("vEthernet (nat)", "Up"), ("Wi-Fi", "Not Present"),
+    ]
+
+
 def test_fixed_address_is_shown_before_leased_and_self_assigned_ones():
     addresses = (Address("169.254.3.4", 16, False), Address("192.0.2.9", 24, False), Address("10.1.1.5", 16, True))
     (adapter,) = merge_adapters(
@@ -177,7 +201,7 @@ def test_windows_and_powershell_agree_on_this_pc():
             "Virtual, HardwareInterface, ConnectorPresent, Status | ConvertTo-Json -Compress"
         ).stdout
         interfaces = read_interfaces()
-        installed = read_installed_adapters(frozenset(interface.guid for interface in interfaces))
+        installed = read_installed_adapters()
         pytest.fail("\n".join([
             *differences, "PowerShell:", listed, "Windows:",
             *(f"{item.guid} {item.name!r} {item.description!r} {item.status}" for item in interfaces),

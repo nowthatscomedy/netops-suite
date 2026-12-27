@@ -11,6 +11,7 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
+import re
 import socket
 
 from app.models.network_models import NetworkAdapterInfo
@@ -33,6 +34,8 @@ _NETWORK_KEY = rf"SYSTEM\CurrentControlSet\Control\Network\{_NET_CLASS}"
 _TCPIP_KEY = r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces"
 _NCF_HIDDEN = 0x08
 _CM_PROB_DISABLED = 22
+_IF_TYPE_ETHERNET = 6
+_FILTER_LAYER_RE = re.compile(r"-\d{4}$")
 
 
 @dataclass(frozen=True)
@@ -260,14 +263,28 @@ def read_installed_adapters(active_guids: frozenset[str] = frozenset()) -> list[
     return adapters
 
 
+def _without_registry_entry(interfaces: list[Interface], installed: list[InstalledAdapter]) -> list[InstalledAdapter]:
+    """Virtual adapters that exist only while they are used, such as Docker's
+    ``vEthernet (nat)``. The filter layers of an adapter (``...-0000``) are none."""
+    known = {entry.guid for entry in installed}
+    return [
+        InstalledAdapter(interface.guid, interface.description, hidden=False)
+        for interface in interfaces
+        if interface.guid not in known and interface.interface_type == _IF_TYPE_ETHERNET
+        and interface.status == "Up" and not _FILTER_LAYER_RE.search(interface.name)
+    ]
+
+
 def merge_adapters(interfaces: list[Interface], installed: list[InstalledAdapter]) -> list[NetworkAdapterInfo]:
     """The visible adapters, as ``Get-NetAdapter`` lists them."""
     by_guid = {interface.guid: interface for interface in interfaces}
     adapters = []
-    for entry in installed:
+    for entry in [*installed, *_without_registry_entry(interfaces, installed)]:
         if entry.hidden:
             continue
         interface = by_guid.get(entry.guid)
+        if interface is not None and interface.status == "Not Present" and entry.state != "present":
+            interface = None  # Windows still remembers an adapter whose device is gone or off
         if interface is None:
             if entry.state != "disabled" or not entry.name:
                 continue  # an adapter that was unplugged for good
@@ -303,7 +320,9 @@ def merge_adapters(interfaces: list[Interface], installed: list[InstalledAdapter
 def list_native_adapters() -> list[NetworkAdapterInfo]:
     """The PC's adapters. Raises ``OSError`` when Windows does not answer."""
     interfaces = read_interfaces()
-    installed = read_installed_adapters(frozenset(interface.guid for interface in interfaces))
+    installed = read_installed_adapters(
+        frozenset(interface.guid for interface in interfaces if interface.status != "Not Present")
+    )
     return merge_adapters(interfaces, installed)
 
 
