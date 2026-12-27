@@ -14,6 +14,10 @@ pyOpenSSL>=26.4,<27
 netmiko>=4.8,<5
 telnetlib3>=2,<5
 
+# Checks HTTPS certificates with Windows itself, as browsers do. Python's own
+# check fails when an expired certificate is left in the Windows store.
+truststore>=0.10,<1
+
 pyftpdlib>=2,<3
 tftpy>=0.8,<1
 msoffcrypto-tool>=5,<6

@@ -12,11 +12,12 @@ from email.utils import parsedate_to_datetime
 from io import StringIO
 from typing import Any
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from app.models.network_models import OuiRecord
 from app.models.result_models import OperationResult
 from app.utils.file_utils import AppPaths, save_json
+from app.utils.https_utils import open_url
 
 
 class OuiService:
@@ -427,7 +428,7 @@ class OuiService:
     ) -> tuple[list[OuiRecord], dict[str, Any]]:
         request = Request(url, headers=dict(self.REQUEST_HEADERS))
         try:
-            with urlopen(request, timeout=25) as response:
+            with open_url(request, timeout=25) as response:
                 raw_content = response.read()
                 headers = getattr(response, "headers", None)
         except URLError as exc:

@@ -90,7 +90,7 @@ def test_local_cache_status_never_uses_network(
     _legacy_cache(service)
     monkeypatch.setattr(
         oui_service_module,
-        "urlopen",
+        "open_url",
         lambda *_args, **_kwargs: pytest.fail("local status must not use network"),
     )
 
@@ -297,7 +297,7 @@ def test_ieee_csv_download_captures_source_metadata(
 
     monkeypatch.setattr(
         oui_service_module,
-        "urlopen",
+        "open_url",
         lambda _request, timeout: FakeResponse() if timeout == 25 else None,
     )
 

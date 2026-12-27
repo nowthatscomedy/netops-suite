@@ -20,6 +20,7 @@ from app.utils.file_utils import (
     DEFAULT_UPDATE_ASSET_PATTERN,
     DEFAULT_UPDATE_REPO,
 )
+from app.utils.https_utils import is_certificate_problem, open_url
 from app.utils.process_utils import no_window_creationflags
 
 
@@ -277,6 +278,17 @@ class UpdateService:
         )
         return candidates[0]
 
+    @staticmethod
+    def _connection_problem(error: Exception, otherwise: str) -> str:
+        """What went wrong, and how to get the new version anyway."""
+        problem = otherwise
+        if is_certificate_problem(error):
+            problem = "GitHub의 보안 인증서를 확인하지 못했습니다. 이 PC의 날짜와 시간이 맞는지 확인해 주세요."
+        return (
+            f"{problem}\n계속 안 되면 웹 브라우저로 아래 주소에서 새 버전을 받을 수 있습니다.\n"
+            f"https://github.com/{DEFAULT_UPDATE_REPO}/releases/latest"
+        )
+
     def _request_json(self, url: str) -> dict | list:
         request = urllib.request.Request(
             url,
@@ -287,7 +299,7 @@ class UpdateService:
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.API_TIMEOUT_SEC) as response:
+            with open_url(request, timeout=self.API_TIMEOUT_SEC) as response:
                 charset = response.headers.get_content_charset() or "utf-8"
                 payload = response.read().decode(charset, errors="replace")
         except urllib.error.HTTPError as exc:
@@ -297,7 +309,7 @@ class UpdateService:
                 raise ValueError("GitHub API 접근이 거부되었습니다. 잠시 후 다시 시도해 주세요.") from exc
             raise ValueError(f"GitHub API 요청이 실패했습니다. HTTP {exc.code}") from exc
         except urllib.error.URLError as exc:
-            raise ValueError("인터넷 연결 또는 GitHub 접근 상태를 확인해 주세요.") from exc
+            raise ValueError(self._connection_problem(exc, "인터넷 연결 또는 GitHub 접근 상태를 확인해 주세요.")) from exc
 
         try:
             return json.loads(payload)
@@ -307,7 +319,7 @@ class UpdateService:
     def _download_file(self, asset: ReleaseAsset, destination: Path, progress_callback=None) -> None:
         request = urllib.request.Request(asset.download_url, headers={"User-Agent": "NetOpsSuite-Updater"})
         try:
-            with urllib.request.urlopen(request, timeout=self.API_TIMEOUT_SEC) as response:
+            with open_url(request, timeout=self.API_TIMEOUT_SEC) as response:
                 total_bytes = int(response.headers.get("Content-Length") or asset.size_bytes or 0)
                 downloaded = 0
                 with destination.open("wb") as handle:
@@ -328,7 +340,7 @@ class UpdateService:
                                 }
                             )
         except urllib.error.URLError as exc:
-            raise ValueError(f"{asset.name} 다운로드에 실패했습니다.") from exc
+            raise ValueError(self._connection_problem(exc, f"{asset.name} 다운로드에 실패했습니다.")) from exc
 
     def _asset_from_api(self, asset_data: dict) -> ReleaseAsset:
         digest = str(asset_data.get("digest", "") or "")

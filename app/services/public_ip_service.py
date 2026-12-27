@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from urllib import error, request
 
 from app.models.result_models import OperationResult
+from app.utils.https_utils import open_url
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +91,6 @@ class PublicIpService:
                 "Accept": "text/plain",
             },
         )
-        with request.urlopen(req, timeout=timeout) as response:
+        with open_url(req, timeout=timeout) as response:
             raw_body = response.read(256)
         return raw_body.decode("utf-8", errors="replace").strip()
