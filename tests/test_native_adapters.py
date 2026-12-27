@@ -34,7 +34,8 @@ def test_visible_adapters_are_listed_like_get_netadapter():
         _interface(LAN, "Ethernet", status="Disconnected", dhcp=True,
                    addresses=(Address("169.254.1.9", 16, False),)),
         _interface(HIDDEN, "Local Area Connection* 1"),
-        _interface("{LOOPBACK}", "Loopback Pseudo-Interface 1", addresses=(Address("127.0.0.1", 8, True),)),
+        _interface("{LOOPBACK}", "Loopback Pseudo-Interface 1", interface_type=24,
+                   addresses=(Address("127.0.0.1", 8, True),)),
     ]
     installed = [
         InstalledAdapter(WIFI, "Wi-Fi device", hidden=False),
