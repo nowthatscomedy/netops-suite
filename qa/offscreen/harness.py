@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import time
 import traceback
 from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -23,13 +26,15 @@ from PySide6.QtCore import (
     QEventLoop,
     QPoint,
     QRect,
-    Qt,
+    QSignalBlocker,
     QTimer,
+    Qt,
 )
 from PySide6.QtGui import QFont, QFontDatabase, QImage, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QGroupBox,
     QLabel,
     QLineEdit,
@@ -38,7 +43,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QStatusBar,
     QStyle,
+    QStyleOptionComboBox,
     QStyleOptionGroupBox,
     QWidget,
 )
@@ -49,6 +56,7 @@ from app.main_window import MainWindow
 from app.ui.common.theme import apply_app_theme
 from app.ui.dialogs.inspector_profile_dialog import InspectorProfileDialog
 from app.ui.dialogs.inventory_editor_dialog import InventoryEditorDialog
+from app.version import __version__
 from netops_suite.modules.config_builder.switch_configurator.profile_builder_dialog import (
     ProfileBuilderDialog,
 )
@@ -57,6 +65,27 @@ from qa.offscreen.fakes import (
     DeterministicWirelessService,
     install_deterministic_services,
 )
+
+
+NAMED_BY_THE_USER = {"inventoryEditorDeviceCombo"}  # profile names can have any length
+
+
+class FixedClock(datetime):
+    """The time that every picture shows, so that two runs of the same code give the same picture."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 9, 22, 14, 5, 9, tzinfo=tz)
+
+
+def use_wide_letters(window: MainWindow) -> None:
+    """Letters as wide as the Korean font of Windows, about a third wider than the ones here."""
+    app = QApplication.instance()
+    font = QFont(app.font())
+    font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 133)
+    font.setPixelSize(13)
+    app.setFont(font)
+    window.setFont(font)
 
 MAX_FLUSH_ROUNDS = 100
 # The program refreshes previews 180 to 250 ms after the last key.
@@ -96,10 +125,13 @@ class OffscreenQaReport:
     def summary_text(self) -> str:
         passed = sum(result.ok for result in self.results)
         failed = len(self.results) - passed
-        return (
-            f"Offscreen QA: {passed} passed, {failed} failed, "
-            f"{len(self.layout_checks)} layout checks"
-        )
+        lines = [f"Offscreen QA: {passed} passed, {failed} failed, {len(self.layout_checks)} layout checks"]
+        lines += [
+            f"FAILED {result.scenario_id}: {result.error.strip().splitlines()[-1]}"
+            for result in self.results
+            if not result.ok
+        ]
+        return "\n".join(lines)
 
 
 class OffscreenQaHarness:
@@ -112,12 +144,16 @@ class OffscreenQaHarness:
         config_path: Path,
         output_dir: Path,
         keep_runtime: bool = False,
+        only: Iterable[str] = (),
+        wide_letters: bool = False,
     ) -> None:
         self.project_root = project_root.resolve()
         self.config_path = config_path.resolve()
         self.output_dir = output_dir.resolve()
         self.keep_runtime = keep_runtime
+        self.wide_letters = wide_letters
         self.config = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self._select(list(only))
         self.app: QApplication | None = None
         self.state: AppState | None = None
         self.window: MainWindow | None = None
@@ -138,6 +174,17 @@ class OffscreenQaHarness:
         self._application_font_ids: list[int] = []
         self._qa_logger = logging.Logger("netops_suite.offscreen_qa")
         self._qa_logger.addHandler(logging.NullHandler())
+
+    def _select(self, only: list[str]) -> None:
+        if not only:
+            return
+        known = [str(item.get("id", "")) for item in self.config["scenarios"]]
+        for name in only:
+            if name not in known:
+                similar = ", ".join(difflib.get_close_matches(name, known, n=3, cutoff=0.3)) or ", ".join(known[:5])
+                raise ValueError(f"없는 시나리오입니다: {name} (비슷한 이름: {similar})")
+        self.config["scenarios"] = [item for item in self.config["scenarios"] if item["id"] in only]
+        self.config["layout_sweep_viewports"] = []
 
     def run(self) -> OffscreenQaReport:
         started_at = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -222,7 +269,12 @@ class OffscreenQaHarness:
                 "question",
                 self._question_handler,
             ),
+            patch("app.ui.home.datetime", FixedClock),
+            patch("app.ui.tabs.wireless_tab.datetime", FixedClock),
+            patch("qa.offscreen.fakes.datetime", FixedClock),
         ]
+        if self.wide_letters:
+            self._patchers.append(patch.object(MainWindow, "_apply_locale_font", use_wide_letters))
         for patcher in self._patchers:
             patcher.start()
 
@@ -449,6 +501,7 @@ class OffscreenQaHarness:
             ):
                 # Guide pictures show only the work area so text stays readable.
                 self._active_capture_widget = self.window.tab_widget
+            self._assert_choices_readable(self._active_capture_widget)
             screenshot_path = self._capture(title, self._active_capture_widget)
         except Exception:
             status = "failed"
@@ -533,9 +586,9 @@ class OffscreenQaHarness:
                     QStyle.ComplexControl.CC_GroupBox, option,
                     QStyle.SubControl.SC_GroupBoxLabel, group,
                 )
-                self._check(title.top() >= 8 and group.rect().contains(title), f"카드 제목이 테두리 안쪽에 표시: {group.title()}")
+                self._check(title.top() >= 8 and group.rect().contains(title), f"패널 제목이 테두리 안쪽에 표시: {group.title()}")
                 count += 1
-        self._check(count >= 10, "주요 작업 화면의 카드 제목 검사")
+        self._check(count >= 10, "주요 작업 화면의 패널 제목 검사")
         window.navigate_to("inspector")
         self._flush()
 
@@ -640,16 +693,15 @@ class OffscreenQaHarness:
             )
 
     def _capture_handler_inspector_results(self, scenario: dict) -> None:
-        from datetime import datetime
 
         self._capture_handler_guide_overview(scenario)
         tab = self._require_window().inspector_tab
         self._check(tab.open_artifacts_button.isEnabled(), "실행 전 폴더 열기 활성")
-        with patch("app.ui.tabs.inspector_tab.os.startfile") as opened:
+        with patch("app.ui.tabs.inspector_tab.os.startfile", create=True) as opened:  # exists on Windows only
             self._click(tab.open_artifacts_button)
             self._check(opened.call_count == 1, "실행 전 작업 폴더 열기")
         with patch("app.ui.tabs.inspector_tab.datetime") as clock:
-            clock.now.return_value = datetime(2026, 9, 22, 14, 5, 9)
+            clock.now.return_value = FixedClock.now()
             tab._handle_progress({"type": "info", "message": "결과 폴더를 확인했습니다."})
         tab._set_result_log_visible(True)
         self._check("[14:05:09] [info]" in tab.log_view.toPlainText(), "결과 로그 시각 표시")
@@ -772,6 +824,7 @@ class OffscreenQaHarness:
     def _capture_handler_inspector_run_results(self, scenario: dict) -> None:
         """Show a finished backup run with a failure and a changed configuration."""
         from netops_suite.modules.inspector import InspectorRunRequest, InspectorRunResult
+        from netops_suite.modules.inspector.backup_compare import compare_run_backups
 
         self._navigate_main(3)
         tab = self._require_window().inspector_tab
@@ -836,6 +889,7 @@ class OffscreenQaHarness:
                 backup_dir=str(current),
                 session_log_dir=None,
                 results=rows,
+                backup_comparisons=compare_run_backups(rows, current),
             )
         )
         self._flush()
@@ -1044,6 +1098,7 @@ class OffscreenQaHarness:
         view.setTextCursor(cursor)
         self._click(dialog.pick_value_button)
         self._paste(dialog.column_name_edit, "메모리(KB)")
+        dialog.refresh_preview()  # the dialog does this itself a moment after the last key
         column = dialog.state["columns"][-1]
         self._check(column["name"] == "메모리(KB)", "제안된 컬럼 이름 바꾸기")
         self._check(
@@ -1902,12 +1957,29 @@ class OffscreenQaHarness:
             QTest.qWait(max(1, min(waiting)))
             self._flush()
 
+    def _assert_choices_readable(self, widget: QWidget) -> None:
+        """Every choice of a drop-down must fit; a narrow table column cut "Telnet" to "Teln" once."""
+        for combo in widget.findChildren(QComboBox):
+            if not combo.count() or not combo.isVisibleTo(widget) or combo.objectName() in NAMED_BY_THE_USER:
+                continue
+            option = QStyleOptionComboBox()
+            combo.initStyleOption(option)
+            room = combo.style().subControlRect(
+                QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, combo
+            ).width()
+            width_of = combo.fontMetrics().horizontalAdvance
+            longest = max((combo.itemText(index) for index in range(combo.count())), key=width_of)
+            if width_of(longest) > room + 3:  # 3 px: rounding of the widened letters
+                raise AssertionError(f"선택 칸의 글자가 잘립니다: {longest!r} ({width_of(longest)}px 필요, {room}px 있음, {combo.objectName()})")
+
     def _capture(self, title: str, widget: QWidget) -> str:
         self._flush()
         self._finish_delayed_updates(widget)
         QTest.qWait(min(int(self.config.get("capture_delay_ms", 20) or 20), 100))
         self._flush()
+        show_real_values = self._show_example_values(widget)
         pixmap = widget.grab()
+        show_real_values()
         if pixmap.isNull() or pixmap.width() < 100 or pixmap.height() < 100:
             raise AssertionError(f"유효하지 않은 캡처입니다: {title}")
         image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGB32)
@@ -1934,6 +2006,36 @@ class OffscreenQaHarness:
         if not pixmap.save(str(path), "PNG"):
             raise OSError(f"스크린샷을 저장하지 못했습니다: {path}")
         return path.name
+
+    def _show_example_values(self, widget: QWidget) -> Callable[[], None]:
+        """Show the data folder as on a user's PC, and only the main version.
+
+        The real folder has a random name, so every run gave another picture; with the full version every
+        release left old numbers in the guide.
+        """
+        folder = re.compile(re.escape(str(self.runtime_root)) + r"([^\s\"']*)")
+        example_version = __version__.split(".")[0] + ".x.x"
+        controls = [
+            *((label.text, label.setText, label) for label in widget.findChildren(QLabel)),
+            *((field.text, field.setText, field) for field in widget.findChildren(QLineEdit)),
+            *((bar.currentMessage, bar.showMessage, bar) for bar in widget.findChildren(QStatusBar)),
+        ]
+        shown = []
+        for read, write, control in controls:
+            text = read()
+            example = folder.sub(lambda match: "C:\\NetOps Suite" + match[1].replace("/", "\\"), text)
+            example = example.replace(__version__, example_version)
+            if example != text:
+                shown.append((write, control, text))
+                with QSignalBlocker(control):
+                    write(example)
+
+        def restore() -> None:
+            for write, control, text in shown:
+                with QSignalBlocker(control):
+                    write(text)
+
+        return restore
 
     def _check(self, condition: bool, description: str) -> None:
         if not condition:

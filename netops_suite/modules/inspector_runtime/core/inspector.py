@@ -13,9 +13,11 @@ from concurrent.futures import ThreadPoolExecutor
 import sys
 from paramiko.ssh_exception import AuthenticationException, IncompatiblePeer
 from core.legacy_ssh import LegacySSHError, validate_legacy_device
+from core.netmiko_commands import BACKUP_READ_TIMEOUT, PromptedCommands, StoppedByUser
 from core.ssh_diagnostics import with_action_hint
 from core.jump_host import (
     JumpedDeviceHandler,
+    JumpedDeviceLostError,
     JumpHostError,
     JumpHostLogins,
     JumpHostSession,
@@ -24,12 +26,15 @@ from core.jump_host import (
 )
 
 from core.settings import canonicalize_column_name, make_profile_key
-from core.profile_resolver import ResolvedDeviceProfile, resolve_device_profile
-from vendors import (
-    get_custom_handler,
-    CUSTOM_PARSERS,
-    is_custom_rule_pair
+from core.connection_choice import (
+    allows_general_ssh,
+    choose_netmiko_driver,
+    find_connection_problem,
+    netmiko_supports,
+    prefers_netmiko,
 )
+from core.profile_resolver import ResolvedDeviceProfile, resolve_device_profile
+from vendors import CUSTOM_PARSERS, get_custom_handler
 
 # Guards the lazy creation of a run's shared jump host sign-in state.
 _JUMP_LOGINS_LOCK = threading.Lock()
@@ -96,6 +101,11 @@ class NetworkInspector:
 
     def _is_cancelled(self) -> bool:
         return self.cancel_event is not None and self.cancel_event.is_set()
+
+    @staticmethod
+    def _answer_was_cut_short(handler: object) -> bool:
+        """Stopping the run ended a wait: never store that answer as complete."""
+        return getattr(handler, "interrupted", False) is True
 
     def _wait_or_cancel(self, seconds: float) -> bool:
         if self.cancel_event is None:
@@ -761,12 +771,8 @@ class NetworkInspector:
                     log.write(f"장비: {device['ip']} ({device['vendor']} {device['os']})\n")
                     log.write(f"{'='*50}\n\n")
 
-                handler_type = str(
-                    resolved_profile.handler_overrides.get("handler_type", "")
-                ).strip().lower()
-                prefer_netmiko = handler_type == "netmiko" or (
-                    not handler_type and bool(resolved_profile.connection_overrides)
-                )
+                prefer_netmiko = prefers_netmiko(resolved_profile)
+                is_trial = self.trial_profile is not None
                 if jump_spec is not None:
                     # Behind a jump host every vendor runs on the nested shell
                     # the jump host opens, with the profile's prompt settings.
@@ -777,6 +783,7 @@ class NetworkInspector:
                         session_log_file,
                         handler_config=resolved_profile.handler_overrides,
                     )
+                    custom_handler.drop_on_stop = not custom_commands
                     prefer_netmiko = False
                     use_generic_handler = False
                 else:
@@ -785,15 +792,9 @@ class NetworkInspector:
                         if prefer_netmiko
                         else get_custom_handler(device, self.timeout, session_log_file)
                     )
-                    use_generic_handler = (
-                        resolved_profile.model_handler_overridden
-                        or self.trial_profile is not None
-                        or is_custom_rule_pair(
-                            device.get("vendor", ""), device.get("os", "")
-                        )
-                    ) and not prefer_netmiko
+                    use_generic_handler = allows_general_ssh(resolved_profile, trial=is_trial)
                 if not custom_handler and use_generic_handler:
-                    if device.get("connection_type", "").lower() == "ssh":
+                    if device.get("connection_type", "").strip().lower() == "ssh":
                         from vendors.base import GenericParamikoHandler
                         handler_config = resolved_profile.handler_overrides
                         custom_handler = GenericParamikoHandler(
@@ -807,7 +808,12 @@ class NetworkInspector:
                         )
                 if custom_handler:
                     self.logger.debug("커스텀 핸들러 사용: %s %s", device['vendor'], device['os'])
+                    watch_cancel = getattr(custom_handler, "watch_cancel", None)
+                    if callable(watch_cancel):
+                        watch_cancel(self._is_cancelled)
+                    custom_handler.typed_by_user = bool(custom_commands)
                     handler_connected = False
+                    try_again = False
                     try:
                         self._print_cli_status(f"[{device['ip']}] 커스텀 핸들러 연결 시작")
                         custom_handler.connect()
@@ -832,6 +838,8 @@ class NetworkInspector:
                                 try:
                                     self._print_cli_status(f"[{device['ip']}] 점검 명령 실행 {idx}/{len(commands)}: {cmd}")
                                     output = custom_handler.send_command(cmd)
+                                    if self._answer_was_cut_short(custom_handler):
+                                        return device, {"error": "작업이 취소되었습니다."}
                                     
                                     parsed = self._parse_command_output(
                                         device['vendor'],
@@ -842,6 +850,8 @@ class NetworkInspector:
                                         resolved_profile=resolved_profile,
                                     )
                                     inspection_results.update(parsed)
+                                except (JumpedDeviceLostError, StoppedByUser):
+                                    raise  # the device is gone or stopped: fail it
                                 except Exception as e:
                                     self.logger.error("명령어 실행 실패 (%s - %s): %s", cmd, device['ip'], e)
                                     inspection_results[f"error_{cmd}"] = str(e)
@@ -859,11 +869,15 @@ class NetworkInspector:
                                         f"[{device['ip']}] 사용자 명령 실행 {idx}/{len(custom_commands)}: {cmd}"
                                     )
                                     output = custom_handler.send_command(cmd)
+                                    if self._answer_was_cut_short(custom_handler):
+                                        return device, {"error": "작업이 취소되었습니다."}
                                     inspection_results[f"command_{idx}"] = cmd
                                     inspection_results[f"command_{idx}_output_preview"] = (output or "")[:500]
                                     inspection_results.setdefault("_custom_command_outputs", []).append(
                                         {"index": idx, "command": cmd, "output": output or ""}
                                     )
+                                except JumpedDeviceLostError:
+                                    raise
                                 except Exception as e:
                                     self.logger.error("사용자 명령 실행 실패 (%s - %s): %s", cmd, device['ip'], e)
                                     return device, {"error": f"사용자 명령 실행 실패: {str(e)}"}
@@ -881,6 +895,8 @@ class NetworkInspector:
                                 try:
                                     self._print_cli_status(f"[{device['ip']}] 백업 명령 실행: {backup_cmd}")
                                     backup_output = custom_handler.send_command(backup_cmd, timeout=10)
+                                    if self._answer_was_cut_short(custom_handler):
+                                        return device, {"error": "작업이 취소되었습니다."}
                                     
                                     backup_filename = os.path.join(
                                         self.backup_dir,
@@ -891,6 +907,13 @@ class NetworkInspector:
                                     self.logger.info("백업 파일 저장 완료: %s", backup_filename)
                                     self._print_cli_status(f"[{device['ip']}] 백업 파일 저장 완료: {backup_filename}")
                                     inspection_results["backup_file"] = backup_filename
+                                except StoppedByUser as e:
+                                    if not inspection_mode:
+                                        raise
+                                    # The finished inspection is kept.
+                                    inspection_results["backup_error"] = str(e)
+                                except JumpedDeviceLostError:
+                                    raise
                                 except Exception as e:
                                     self.logger.error("백업 실패 (%s): %s", device['ip'], e)
                                     inspection_results["backup_error"] = str(e)
@@ -906,6 +929,8 @@ class NetworkInspector:
                                 )
                             )
                         return device, inspection_results
+                    except StoppedByUser as e:
+                        return device, {"error": str(e)}
                     except Exception as e:
                         self.logger.error("커스텀 핸들러 실행 실패 (%s): %s", device['ip'], e)
                         if isinstance(e, (LegacySSHError, IncompatiblePeer)):
@@ -923,6 +948,7 @@ class NetworkInspector:
                         if retry_count < self.max_retries:
                             if self._wait_or_cancel(2 ** retry_count):
                                 return device, {"error": "작업이 취소되었습니다."}
+                            try_again = True
                             continue
                         elif isinstance(e, JumpHostError):
                             return device, {"error": str(e)}
@@ -932,7 +958,10 @@ class NetworkInspector:
                         if handler_connected:
                             try:
                                 custom_handler.disconnect()
-                                self._wait_or_cancel(self.reconnect_cooldown)
+                                # Only a device that is signed in to again at once needs a
+                                # moment: for another try, or as the jump host of others.
+                                if try_again or device['ip'] in getattr(self, "_jump_host_ips", ()):
+                                    self._wait_or_cancel(self.reconnect_cooldown)
                             except Exception as disconnect_error:
                                 self.logger.debug(
                                     "커스텀 핸들러 종료 중 경고 (%s): %s",
@@ -940,41 +969,13 @@ class NetworkInspector:
                                     disconnect_error,
                                 )
                 else:
-                    vendor_key = resolved_profile.vendor
-                    os_key = resolved_profile.os_name
-                    override_map = resolved_profile.connection_overrides
-                    override_device_type = ""
-                    if isinstance(override_map, dict):
-                        conn_key = str(device['connection_type']).lower()
-                        override_device_type = (
-                            override_map.get(conn_key)
-                            or override_map.get("default")
-                            or override_map.get("any")
-                            or ""
-                        )
-                    elif isinstance(override_map, str):
-                        override_device_type = override_map.strip()
-
-                    override_used = bool(override_device_type)
-                    if override_used:
-                        device_type = override_device_type
-                    elif device['connection_type'].lower() == 'telnet':
-                        device_type = f"{vendor_key}_{os_key}_telnet"
-                    else:
-                        device_type = f"{vendor_key}_{os_key}"
-                    
-                    if not override_used and device['vendor'].lower() == 'juniper':
-                        device_type = 'juniper_junos'
-
-                    if override_used:
-                        try:
-                            from netmiko.ssh_dispatcher import CLASS_MAPPER
-                            if device_type not in CLASS_MAPPER:
-                                self.logger.warning(
-                                    "Netmiko device_type 미지원 가능성: %s (custom override)", device_type
-                                )
-                        except Exception:
-                            pass
+                    device_type, _named_by_profile = choose_netmiko_driver(
+                        resolved_profile, device['connection_type']
+                    )
+                    if not netmiko_supports(device_type):
+                        # Retrying cannot help: say what to change instead.
+                        problem = find_connection_problem(device, resolved_profile, trial=is_trial)
+                        return device, {"error": str(problem)}
 
                     safe_device = {
                         'ip': str(device['ip']),
@@ -1022,8 +1023,9 @@ class NetworkInspector:
                                 self.logger.warning(
                                     "enable 모드 확인/재시도 실패: %s (%s) - %s", device['ip'], device_type, e
                                 )
+                            shell = PromptedCommands(conn, None if custom_commands else self._is_cancelled)
                             if not (device['vendor'].lower() == 'axgate' and device['os'].lower() == 'axgate'):
-                                conn.send_command_timing('terminal length 0')
+                                shell.apply('terminal length 0')
                             
                             inspection_results = {}
                             if inspection_mode:
@@ -1038,7 +1040,7 @@ class NetworkInspector:
                                     if self._is_cancelled():
                                         return device, {"error": "작업이 취소되었습니다."}
                                     self._print_cli_status(f"[{device['ip']}] 점검 명령 실행 {idx}/{len(commands)}: {cmd}")
-                                    output = conn.send_command(cmd, read_timeout=30)
+                                    output = shell.run(cmd, read_timeout=30)
                                     parsed = self._parse_command_output(
                                         device['vendor'],
                                         device['os'],
@@ -1060,7 +1062,7 @@ class NetworkInspector:
                                     self._print_cli_status(
                                         f"[{device['ip']}] 사용자 명령 실행 {idx}/{len(custom_commands)}: {cmd}"
                                     )
-                                    output = conn.send_command(cmd, read_timeout=30)
+                                    output = shell.run(cmd, read_timeout=30)
                                     inspection_results[f"command_{idx}"] = cmd
                                     inspection_results[f"command_{idx}_output_preview"] = (output or "")[:500]
                                     inspection_results.setdefault("_custom_command_outputs", []).append(
@@ -1078,12 +1080,19 @@ class NetworkInspector:
                                 )
                                 if backup_cmd:
                                     self._print_cli_status(f"[{device['ip']}] 백업 명령 실행: {backup_cmd}")
-                                    backup_output = conn.send_command(backup_cmd, read_timeout=60)
-                                    backup_filename = os.path.join(self.backup_dir, f"{device['ip']}_{device['vendor']}_{device['os']}.txt")
-                                    with open(backup_filename, 'w', encoding='utf-8') as f:
-                                        f.write(backup_output)
-                                    self._print_cli_status(f"[{device['ip']}] 백업 파일 저장 완료: {backup_filename}")
-                                    inspection_results["backup_file"] = backup_filename
+                                    try:
+                                        backup_output = shell.run(backup_cmd, read_timeout=BACKUP_READ_TIMEOUT)
+                                    except StoppedByUser as e:
+                                        if not inspection_mode:
+                                            raise
+                                        # The finished inspection is kept.
+                                        inspection_results["backup_error"] = str(e)
+                                    else:
+                                        backup_filename = os.path.join(self.backup_dir, f"{device['ip']}_{device['vendor']}_{device['os']}.txt")
+                                        with open(backup_filename, 'w', encoding='utf-8') as f:
+                                            f.write(backup_output)
+                                        self._print_cli_status(f"[{device['ip']}] 백업 파일 저장 완료: {backup_filename}")
+                                        inspection_results["backup_file"] = backup_filename
 
                             if on_phase_complete and backup_mode:
                                 on_phase_complete('backup')
@@ -1096,6 +1105,8 @@ class NetworkInspector:
                                     )
                                 )
                             return device, inspection_results
+                    except StoppedByUser as e:
+                        return device, {"error": str(e)}
                     except Exception as e:
                         if isinstance(e, (LegacySSHError, IncompatiblePeer)):
                             return device, {"error": self._ssh_stop_message(device, e)}
@@ -1198,6 +1209,7 @@ class NetworkInspector:
             for spec in (jump_spec_from_device(device) for device in self.devices)
             if spec is not None
         }
+        self._jump_host_ips = jump_hosts
         # In list order: a direct device (its own group) or a jump host IP.
         order: list[list[dict] | str] = []
         behind: dict[str, list[dict]] = {}

@@ -28,6 +28,7 @@ from app.services.tftp_service import TftpService
 from app.services.trace_service import TraceService
 from app.services.update_service import UpdateService
 from app.services.wireless_service import WirelessService
+from app.version import __version__
 from app.utils.admin import is_running_as_admin
 from app.utils.file_utils import (
     AppPaths,
@@ -50,6 +51,7 @@ from app.utils.file_utils import (
     validate_path_settings,
 )
 
+MIN_WORKER_THREADS = 24
 RETIRED_DIAGNOSTIC_DEFAULT_KEYS = frozenset(
     {
         "default_ping_count",
@@ -86,6 +88,9 @@ class AppState(QObject):
         for message in data_root_messages:
             self.logger.info("Data folder migration: %s", message)
         self.thread_pool = QThreadPool.globalInstance()
+        # The jobs wait for the network or another program, not for the CPU. With
+        # one thread per core, a few running monitors would block every other job.
+        self.thread_pool.setMaxThreadCount(max(self.thread_pool.maxThreadCount(), MIN_WORKER_THREADS))
         self._is_admin = False
         self.settings_reset_pending_restart = False
         report("권한 상태 확인", "관리자 권한 실행 여부를 확인합니다.")
@@ -104,6 +109,13 @@ class AppState(QObject):
         report("네트워크 명령 서비스 준비", "PowerShell 기반 네트워크 작업 서비스를 초기화합니다.")
         self.powershell_service = PowerShellService(self.logger)
         self.network_interface_service = NetworkInterfaceService(self.powershell_service, self.logger)
+        adapter_query = self.app_config.get("adapter_query")
+        if (
+            isinstance(adapter_query, dict)
+            and adapter_query.get("version") == __version__
+            and adapter_query.get("powershell")
+        ):
+            self.network_interface_service.use_native_query = False
         report("진단 서비스 준비", "Ping, TCP, DNS, 경로 추적 기능을 준비합니다.")
         self.oui_service = OuiService(self.paths, self.logger)
         self.arp_scan_service = ArpScanService(self.oui_service, self.logger)
@@ -407,4 +419,8 @@ class AppState(QObject):
 
     def shutdown(self) -> None:
         shutdown_logging(self.logger)
+
+    def stop_waiting(self) -> None:
+        """End pauses of background jobs, so the app can close."""
+        self.wireless_service.stop_waiting()
 

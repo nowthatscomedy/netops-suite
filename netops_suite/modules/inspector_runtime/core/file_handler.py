@@ -95,11 +95,12 @@ def save_results_to_excel(
         if output_dir:
             os.makedirs(output_dir, exist_ok=True)
 
-        status_col = t("excel.columns.connection_status")
-        error_col = t("excel.columns.error_message")
-        status_success = t("excel.status.success")
-        status_failed = t("excel.status.failed")
-        sheet_name = t("excel.sheet.inspection_results")
+        # The headings stay as they are in the files that were saved before.
+        status_col = t("excel.columns.connection_status", language="en")
+        error_col = t("excel.columns.error_message", language="en")
+        status_success = t("excel.status.success", language="en")
+        status_failed = t("excel.status.failed", language="en")
+        sheet_name = t("excel.sheet.inspection_results", language="en")
 
         aliases = dict(column_aliases or {})
         processed_results: list[dict[str, Any]] = []

@@ -1,0 +1,16 @@
+title: 리눅스 작업 공간에서도 준비 없이 테스트가 통과한다
+layer: 테스트
+happened: >
+  2026-12-18부터 12-25까지: 윈도우를 흉내 내는 테스트 하나가 리눅스에서 늘 실패해, 전체 결과가 한 번도 "성공"으로 끝나지 않았다.
+  따로 만든 시작 파일(os.startfile 대용)이 없으면 더 실패했다.
+checks:
+  - what: 윈도우를 흉내 내는 테스트가 실패하지 않는다
+    command: python -m pytest -q -p no:cacheprovider tests/test_process_utils.py
+  - what: 예전 SSH 테스트가 준비 없이 실패하지 않는다
+    command: python -m pytest -q -p no:cacheprovider tests/test_alcatel_legacy_ssh.py
+  - what: 건너뛴 테스트가 있으면 이유와 개수를 보여 준다
+    python: |
+      import os, subprocess, sys
+      env = {key: value for key, value in os.environ.items() if key != "NETOPS_LEGACY_SSH_PYTHON"}
+      done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_alcatel_legacy_ssh.py"], env=env, capture_output=True, text=True, encoding="utf-8")
+      raise SystemExit(0 if "setup_legacy_ssh" in done.stdout else "skipped tests are not explained")

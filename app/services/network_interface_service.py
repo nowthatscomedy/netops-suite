@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 
 from app.models.network_models import NetworkAdapterInfo
 from app.models.profile_models import IPProfile
 from app.models.result_models import OperationResult
+from app.services.native_adapters import list_native_adapters, read_interfaces
 from app.services.powershell_service import PowerShellService
 from app.utils.process_utils import (
     decode_windows_command_output,
@@ -19,8 +21,67 @@ class NetworkInterfaceService:
     def __init__(self, powershell: PowerShellService, logger: logging.Logger) -> None:
         self.powershell = powershell
         self.logger = logger
+        # Windows itself answers in milliseconds; PowerShell needs seconds.
+        self.use_native_query = os.name == "nt"
 
     def list_adapters(self) -> list[NetworkAdapterInfo]:
+        if self.use_native_query:
+            try:
+                adapters = list_native_adapters()
+            except Exception as exc:
+                self.logger.warning("Windows adapter query failed, using PowerShell: %s", exc)
+            else:
+                if adapters:
+                    self.logger.info("Loaded %s network adapters.", len(adapters))
+                    return adapters
+        return self.list_adapters_with_powershell()
+
+    def confirm_native_query(self) -> bool:
+        """Compare the direct query with PowerShell's answer on this PC.
+
+        Run in the background once per app version. If the two disagree, the
+        app goes back to PowerShell, so an unusual adapter is never missing.
+        """
+        snapshots = [list_native_adapters()]
+        reference = self.list_adapters_with_powershell()
+        # A lease or a cable may have changed while PowerShell was working.
+        snapshots.append(list_native_adapters())
+        differences = [self._adapter_differences(snapshot, reference) for snapshot in snapshots]
+        if not all(differences):
+            return True
+        self.use_native_query = False
+        self.logger.warning(
+            "The direct adapter query differs from PowerShell, which is used from now on: %s",
+            "; ".join(differences[-1]),
+        )
+        return False
+
+    @staticmethod
+    def _adapter_differences(
+        adapters: list[NetworkAdapterInfo], reference: list[NetworkAdapterInfo]
+    ) -> list[str]:
+        """What the screens would show differently, by adapter name."""
+
+        def shown(adapter: NetworkAdapterInfo) -> dict[str, object]:
+            values: dict[str, object] = {"connected": adapter.is_connected, "dhcp": adapter.dhcp_enabled}
+            if adapter.is_connected:
+                values |= {
+                    "ipv4": adapter.ipv4, "prefix": adapter.prefix_length or 0,
+                    "gateway": adapter.gateway, "dns": sorted(adapter.dns_servers),
+                }
+            return values
+
+        found = {adapter.name: shown(adapter) for adapter in adapters}
+        expected = {adapter.name: shown(adapter) for adapter in reference}
+        differences = [f"'{name}' is missing" for name in expected if name not in found]
+        differences += [f"'{name}' is not listed by PowerShell" for name in found if name not in expected]
+        for name in found.keys() & expected.keys():
+            changed = [key for key, value in expected[name].items() if found[name].get(key) != value]
+            if changed:
+                differences.append(f"'{name}' differs in {', '.join(changed)}")
+        return differences
+
+    def list_adapters_with_powershell(self) -> list[NetworkAdapterInfo]:
         script = """
 $adapters = Get-NetAdapter | Sort-Object Name | ForEach-Object {
   $alias = $_.Name
@@ -260,7 +321,7 @@ Get-NetRoute -InterfaceAlias $alias -AddressFamily IPv4 -DestinationPrefix '0.0.
                         f"이름      : {adapter.name}",
                         f"설명      : {adapter.interface_description}",
                         f"MAC       : {adapter.mac_address}",
-                        f"상태      : {adapter.status}",
+                        f"상태      : {adapter.status_text()}",
                         f"DHCP      : {'사용' if adapter.dhcp_enabled else '사용 안 함'}",
                         f"IPv4      : {adapter.ipv4 or '-'}",
                         f"Prefix    : {prefix_text}",
@@ -486,6 +547,13 @@ try {{
         return OperationResult(False, "netsh 명령 실행에 실패했습니다.", details)
 
     def _netsh_interface_ref(self, interface_name: str) -> str:
+        if self.use_native_query:
+            try:
+                for interface in read_interfaces():
+                    if interface.name == interface_name and interface.index:
+                        return f"name={interface.index}"
+            except Exception as exc:
+                self.logger.warning("Windows adapter query failed, using PowerShell: %s", exc)
         alias = self.powershell.quote(interface_name)
         script = f"""
 $adapter = Get-NetAdapter -InterfaceAlias {alias} -ErrorAction SilentlyContinue | Select-Object -First 1

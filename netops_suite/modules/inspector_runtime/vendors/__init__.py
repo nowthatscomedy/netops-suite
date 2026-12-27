@@ -16,6 +16,9 @@ from .base import get_custom_handler
 
 logger = logging.getLogger(__name__)
 
+# The C parser of PyYAML reads the same and is about ten times faster.
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
 # 메인 딕셔너리 초기화 (defaultdict 사용으로 키 존재 여부 확인 불필요)
 INSPECTION_COMMANDS = defaultdict(dict)
 BACKUP_COMMANDS = defaultdict(dict)
@@ -182,8 +185,8 @@ _HANDLER_OVERRIDE_KEYS = {
     "enable_command",         # enable 명령어 (기본: "enable")
     "disable_paging_command", # 페이지네이션 비활성화 명령어 (기본: "terminal length 0", 빈 문자열이면 비활성)
     "prompt_pattern",         # 프롬프트 감지 정규식 (기본: "[>#]\\s*$")
-    "initial_delay",          # 접속 후 대기 시간 초 (기본: 1.0)
-    "command_delay",          # 명령어 전송 후 대기 시간 초 (기본: 2.0)
+    "initial_delay",          # 접속 후 최대 대기 시간 초 (기본: 1.0, 더 크게 정하면 모두 대기)
+    "command_delay",          # 명령어 전송 후 최대 대기 시간 초 (기본: 2.0, 더 크게 정하면 모두 대기)
     "read_delay",             # 채널 읽기 간격 초 (기본: 0.2)
     "more_pattern",           # 페이지네이션 패턴 (기본: "--More--")
     "more_response",          # 페이지네이션 응답 문자 (기본: " ")
@@ -346,7 +349,11 @@ def _load_custom_rules() -> None:
 
     if yaml_path.exists():
         try:
-            data = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
+            text = yaml_path.read_text(encoding="utf-8")
+            try:
+                data = yaml.load(text, Loader=_YAML_LOADER)  # noqa: S506 - a safe loader
+            except yaml.YAMLError:
+                data = yaml.safe_load(text)  # accepts a few things the C parser does not
         except Exception as e:
             logger.error("custom_rules.yaml 로드 실패: %s", e)
             return

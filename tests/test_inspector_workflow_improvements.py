@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -23,6 +24,7 @@ from netops_suite.modules.inspector import (
 from netops_suite.modules.inspector.backup_compare import (
     backup_diff_lines,
     compare_backup_file,
+    compare_run_backups,
 )
 
 
@@ -269,6 +271,23 @@ def test_backup_comparison_ignores_timestamps_and_finds_changes(tmp_path: Path):
     assert compare_backup_file(new / "missing.txt").status == "missing"
 
 
+def test_a_replaced_block_is_counted_at_once_like_the_diff_window(tmp_path: Path):
+    """Looking for similar lines took half a minute for 400 lines."""
+    paths = []
+    for stamp, subnet in (("20261008_090000", 1), ("20261015_090000", 2)):
+        folder = tmp_path / "backup" / stamp
+        folder.mkdir(parents=True)
+        acl = "".join(f"access-list 100 permit ip host 10.{subnet}.0.{n} any\n" for n in range(250)) * 2
+        paths.append(folder / "192.0.2.10_cisco_ios.txt")
+        paths[-1].write_text(f"hostname SW1\n!\n{acl}!\nend\n", encoding="utf-8")
+    started = time.perf_counter()
+    changed = compare_backup_file(paths[-1])
+    assert time.perf_counter() - started < 2
+    shown = backup_diff_lines(changed)[2:]
+    assert changed.added == sum(line.startswith("+") for line in shown) == 500
+    assert changed.removed == sum(line.startswith("-") for line in shown) == 500
+
+
 # -- inspector screen ----------------------------------------------------
 
 
@@ -319,6 +338,7 @@ class RecordingService:
             backup_dir=str(self.backup_dir) if self.backup_dir else None,
             session_log_dir=None,
             results=list(self.results),
+            backup_comparisons=compare_run_backups(self.results, self.backup_dir) if self.backup_dir else {},
         )
 
 
@@ -627,6 +647,24 @@ def test_inventory_editor_pastes_ip_lists_and_saves_excel(qapp, tmp_path: Path):
         dialog.close()
 
 
+def test_inventory_editor_lists_each_device_type_once(qapp, tmp_path: Path):
+    dialog = InventoryEditorDialog(
+        [("cisco", "ios"), ("aruba", "aos")],
+        rows=[
+            {"ip": "192.0.2.1", "vendor": "aruba", "os": "aos"},
+            {"ip": "192.0.2.2", "vendor": "acme", "os": "x1"},
+        ],
+        save_dir=tmp_path,
+    )
+    try:
+        boxes = [dialog.table.cellWidget(row, dialog.column_index["device"]) for row in range(2)]
+        names = [[box.itemText(index) for index in range(box.count())] for box in boxes]
+        assert names == [["cisco / ios", "aruba / aos", "acme / x1"]] * 2
+        assert [box.currentText() for box in boxes] == ["aruba / aos", "acme / x1"]
+    finally:
+        dialog.close()
+
+
 def test_inventory_editor_keeps_unknown_devices_and_columns(qapp, tmp_path: Path):
     dialog = InventoryEditorDialog(
         [("cisco", "ios")],
@@ -767,3 +805,30 @@ def test_main_window_opens_inspector_with_sent_cli(qapp, tmp_path: Path, monkeyp
         assert window.inspector_tab.command_device_radio.isChecked()
     finally:
         window.close()
+
+
+def test_pasted_rows_follow_the_row_above_and_are_checked_once(qapp):
+    dialog = InventoryEditorDialog(
+        [("cisco", "ios"), ("axgate", "axgate")], rows=[_device("192.0.2.1", vendor="acme", os="acmeos")]
+    )
+    checks = []
+    check = dialog.problems
+    dialog.problems = lambda: checks.append(1) or check()
+    dialog.table.setCurrentCell(1, 0)
+    dialog.add_row({"ip": "192.0.2.2", "vendor": "cisco", "os": "ios"})
+    dialog.table.setCurrentCell(1, 0)
+    checks.clear()
+    dialog.paste_clipboard("192.0.2.2\n192.0.2.3\n192.0.2.4\taxgate / axgate\n192.0.2.5")
+
+    rows = dialog.all_rows()
+    assert [row["ip"] for row in rows] == [f"192.0.2.{n}" for n in range(1, 6)]
+    assert [row["vendor"] for row in rows] == ["acme", "cisco", "cisco", "axgate", "axgate"]
+    assert len(checks) == 1
+    boxes = [dialog.table.cellWidget(row, dialog.column_index["device"]) for row in range(5)]
+    assert {box.count() for box in boxes} == {3}
+
+    dialog.table.selectAll()
+    checks.clear()
+    dialog.duplicate_selected_rows()
+    assert dialog.table.rowCount() == 10 and len(checks) == 1
+    dialog.deleteLater()

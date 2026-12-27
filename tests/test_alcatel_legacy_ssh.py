@@ -223,7 +223,8 @@ def test_legacy_option_preserves_selected_netmiko_driver(tmp_path, monkeypatch):
     forbidden.assert_not_called()
 
 
-def test_excel_inventory_preserves_per_device_legacy_options(tmp_path):
+def test_excel_inventory_preserves_per_device_legacy_options(tmp_path, monkeypatch):
+    monkeypatch.setenv("NETOPS_LEGACY_SSH_PYTHON", sys.executable)  # only has to exist: nothing is connected here
     path = tmp_path / "inventory.xlsx"
     pd.DataFrame([
         device(ip="192.0.2.1"),

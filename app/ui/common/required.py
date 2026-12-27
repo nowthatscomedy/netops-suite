@@ -19,12 +19,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-REQUIRED_COLOR = "#d92d20"
+from netops_suite.ui import tokens
+
+REQUIRED_COLOR = tokens.ERROR
 MISSING_STYLE = (
     'QLineEdit[missingRequired="true"], QPlainTextEdit[missingRequired="true"], '
     'QTextEdit[missingRequired="true"], QComboBox[missingRequired="true"], '
     'QAbstractSpinBox[missingRequired="true"] '
-    f"{{ border: 1px solid {REQUIRED_COLOR}; background: #fff5f5; }}"
+    f"{{ border: 1px solid {REQUIRED_COLOR}; background: {tokens.ERROR_TINT}; }}"
 )
 _CLEAR_CONNECTED = "_netopsMissingClearConnected"
 

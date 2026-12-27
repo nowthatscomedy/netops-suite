@@ -231,7 +231,7 @@ class PiolinkTifrontSSHHandler(CustomDeviceHandler):
             self.channel = self.ssh.invoke_shell(width=200, height=1000)
             self.channel.settimeout(self.timeout)
             
-            time.sleep(2)
+            self._pause(2)
             output = self._read_channel()
             self.log_output("초기 출력", output)
             
@@ -253,20 +253,14 @@ class PiolinkTifrontSSHHandler(CustomDeviceHandler):
 
     def _read_channel(self):
         """채널에서 출력 읽기"""
-        output = ""
-        time.sleep(0.5)
-        if self.channel.recv_ready():
-            while self.channel.recv_ready():
-                output += self.channel.recv(65535).decode('utf-8', 'ignore')
-                time.sleep(0.1)
-        return output
+        return self._answers.read(settle=0.5)
 
     def enable(self):
         """특권 모드 진입"""
         self.logger.debug("Piolink Tifront enable 모드 진입 시도: %s", self.device['ip'])
         
-        self.channel.send('\n')
-        time.sleep(0.5)
+        self._type('')
+        self._pause(0.5)
         output = self._read_channel()
         last_line = output.strip().splitlines()[-1] if output.strip() else ''
         self.prompt = last_line.strip()
@@ -274,15 +268,15 @@ class PiolinkTifrontSSHHandler(CustomDeviceHandler):
         if "#" in self.prompt:
             self.logger.debug("이미 특권 모드입니다.")
         elif ">" in self.prompt:
-            self.channel.send('enable\n')
-            time.sleep(1)
+            self._type('enable')
+            self._pause(1)
             output = self._read_channel()
             self.log_output("enable 명령어 후", output)
 
             if "Password:" in output:
                 enable_password = self.device.get('enable_password', self.device['password'])
-                self.channel.send(enable_password + '\n')
-                time.sleep(1)
+                self._type(enable_password, secret=True)
+                self._pause(1)
                 output = self._read_channel()
                 self.log_output("enable 비밀번호 입력 후", output)
 
@@ -294,8 +288,8 @@ class PiolinkTifrontSSHHandler(CustomDeviceHandler):
                 self.logger.warning("특권 모드 진입에 실패했을 수 있습니다.")
 
         self.logger.debug("터미널 길이 설정 시도")
-        self.channel.send("terminal length 0\n")
-        time.sleep(1)
+        self._type("terminal length 0")
+        self._pause(1)
         output = self._read_channel()
         self.log_output("terminal length 0 명령어 후", output)
 
@@ -317,23 +311,21 @@ class PiolinkTifrontSSHHandler(CustomDeviceHandler):
         
         self._read_channel() # Clear buffer
         
-        self.channel.send(actual_command + "\n")
+        self._type(actual_command)
         
         full_output = ""
         end_time = time.time() + timeout
         
-        while time.time() < end_time:
-            time.sleep(0.5) # Wait for network latency and command execution
+        while True:
+            finished = self._pause(0.5) # Wait for network latency and command execution
+            full_output = self._read_pages(full_output + self._answers.read())
             
-            if self.channel.recv_ready():
-                chunk = self.channel.recv(65535).decode('utf-8', 'ignore')
-                full_output += chunk
-                
-                # Check if command output has ended by finding the prompt
-                if self.prompt and self.prompt in full_output:
-                    break
-        else:
-            self.logger.warning("명령어 실행 시간 초과 또는 프롬프트를 찾을 수 없음: %s", actual_command)
+            # Check if command output has ended by finding the prompt
+            if finished or self._answers.cancelled() or (self.prompt and self.prompt in full_output):
+                break
+            if time.time() >= end_time:
+                self.logger.warning("명령어 실행 시간 초과 또는 프롬프트를 찾을 수 없음: %s", actual_command)
+                break
 
         output = full_output
         lines = output.splitlines()

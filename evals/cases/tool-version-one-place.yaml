@@ -1,0 +1,16 @@
+title: 버전 숫자를 한 곳만 고치면 된다
+layer: 도구
+happened: >
+  v1.7.0, v1.7.1, v1.7.2 때마다 같은 버전을 네 파일 여섯 곳에 적었다. .github/workflows/release.yml은 PC 폴더에 쓸 수 없어
+  한 곳을 빠뜨리면 게시 도중 버전 테스트가 실패할 뻔했다.
+start:
+  - python: |
+      import re
+      from pathlib import Path
+      path = Path("app/version.py")
+      path.write_text(re.sub(r'"\d+\.\d+\.\d+"', '"9.9.9"', path.read_text(encoding="utf-8"), count=1), encoding="utf-8")
+      notes = sorted(Path("release-notes").glob("v1.7.*.md"))[-1]
+      Path("release-notes/v9.9.9.md").write_text(notes.read_text(encoding="utf-8").replace(notes.stem, "v9.9.9"), encoding="utf-8")
+checks:
+  - what: app/version.py와 릴리스 노트만 고쳐도 버전 테스트가 통과한다
+    command: python -m pytest -q -p no:cacheprovider tests/test_version_contract.py

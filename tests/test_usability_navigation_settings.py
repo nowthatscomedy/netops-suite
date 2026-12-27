@@ -8,6 +8,7 @@ from app.app_state import AppState
 from app.main_window import MainWindow
 from app.ui.common.theme import APP_STYLE_SHEET
 from app.ui.tabs.interface_tab import InterfaceTab
+from netops_suite.ui import tokens
 
 
 def _disable_external_startup(monkeypatch) -> None:
@@ -58,7 +59,7 @@ def test_keyboard_focus_styles_cover_navigation_tabs_and_buttons():
     assert "QListWidget#mainNavigation::item:selected:focus" in APP_STYLE_SHEET
     assert "QTabBar::tab:selected:focus" in APP_STYLE_SHEET
     assert "QPushButton:focus,\nQToolButton:focus" in APP_STYLE_SHEET
-    assert "border: 2px solid #60a5fa;" in APP_STYLE_SHEET
+    assert f"border: 2px solid {tokens.ACCENT};" in APP_STYLE_SHEET
 
 
 def test_main_window_stops_delayed_startup_update_check_on_quick_close(

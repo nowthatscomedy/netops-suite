@@ -1,0 +1,17 @@
+title: 개발 안내 문서가 없는 파일을 가리키지 않는다
+layer: 지침
+happened: >
+  CONTRIBUTING.md는 새 기능을 app/assistant/capabilities.py에 등록하라고 하지만 그 파일은 app/guides/로 옮긴 지 오래다.
+  문서를 따라 한 에이전트는 없는 파일을 찾아 헤맨다.
+checks:
+  - what: AGENTS.md, CLAUDE.md, CONTRIBUTING.md와 스킬에 적힌 저장소 경로가 모두 있다
+    python: |
+      import re
+      docs = [repo / name for name in ("AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md")] + sorted((repo / ".claude").rglob("*.md"))
+      missing = []
+      for doc in filter(Path.is_file, docs):
+          for span in re.findall(r"`([^`\n]+)`", doc.read_text(encoding="utf-8")):
+              for path in re.findall(r"(?:app|docs|evals|installer|netops_suite|qa|release-notes|scripts|tests)/[\w./-]*\w", span):
+                  if not (repo / path).exists() and "path/to" not in path and "X.Y.Z" not in path:
+                      missing.append(f"{doc.name}: {path}")
+      raise SystemExit("missing: " + ", ".join(sorted(set(missing))) if missing else 0)

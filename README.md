@@ -186,9 +186,10 @@ gitleaks dir --no-banner --redact .
 ```powershell
 pip install -r requirements-dev-lock.txt
 pip install "pyinstaller==6.21.0" "pyinstaller-hooks-contrib==2026.6"
-powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version 1.7.2 -Clean
+powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version X.Y.Z -Clean
 ```
 
+`X.Y.Z`에는 `app/version.py`에 적힌 버전을 넣습니다. 버전 숫자는 그 파일 한 곳에만 적습니다.
 Windows 설치 파일 빌드에는 Inno Setup 6가 필요합니다.
 `requirements-lock.txt`와 `requirements-dev-lock.txt`는 Python 3.11/Windows용 해시 고정 파일입니다.
 의존성을 변경하면 아래 명령으로 두 파일을 함께 갱신하고 보안 감사를 다시 통과해야 합니다.
@@ -221,7 +222,7 @@ GitHub Actions 릴리즈 빌드는 `workflow_dispatch`로 수동 실행하며, �
 ```powershell
 $env:WINDOWS_CODESIGN_CERT_PATH = "C:\path\codesign.pfx"
 $env:WINDOWS_CODESIGN_CERT_PASSWORD = "<pfx password>"
-powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version 1.7.2 -Clean -RequireCodeSigning
+powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version X.Y.Z -Clean -RequireCodeSigning
 ```
 
 ## 프로젝트 구조

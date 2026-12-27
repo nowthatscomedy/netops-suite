@@ -5,15 +5,20 @@ Network Device Inspection Tool - Base Module
 모든 벤더별 핸들러는 이 기본 클래스를 상속받아 구현됩니다.
 """
 
+import codecs
 import os
 import logging
 import importlib
 import pkgutil
 import time
 import re
+from core.answer_wait import POLL_SECONDS, AnswerWait, without_paging
 from core.ssh_compat import CompatibleSSHClient
 
 logger = logging.getLogger(__name__)
+
+# A device that still shows --More-- has not finished, however long it takes.
+PAGING_LIMIT_SECONDS = 120.0
 
 _TELNET_LOGIN_PATTERNS = [
     re.compile(rb"(?i)(user ?name|login)\s*:\s*$"),
@@ -77,6 +82,84 @@ class CustomDeviceHandler:
         self.timeout = timeout
         self.session_log_file = session_log_file
         self.logger = logging.getLogger(__name__)
+        self._decoder = codecs.getincrementaldecoder("utf-8")(errors="ignore")
+        self._answers = AnswerWait(self._receive)
+
+    # -- typing and waiting -------------------------------------------------
+    # Every handler types with _type/_press and waits with _pause. The number
+    # given to _pause is the longest wait; it ends as soon as the device has
+    # finished its answer (see core/answer_wait.py).
+    def _receive(self) -> str:
+        """Take what has arrived from the device, without waiting."""
+        channel = getattr(self, "channel", None)
+        if channel is not None:
+            data = bytearray()
+            while channel.recv_ready():
+                chunk = channel.recv(65535)
+                if not chunk:
+                    break
+                data += chunk
+        else:
+            tn = getattr(self, "tn", None)
+            data = tn.read_very_eager() if tn is not None else b""
+        return self._decoder.decode(bytes(data))
+
+    def _transmit(self, text: str) -> None:
+        channel = getattr(self, "channel", None)
+        if channel is not None:
+            channel.send(text)
+        else:
+            self.tn.write(text.encode("utf-8"))
+
+    def _type(self, line, *, secret: bool = False) -> None:
+        """Type one line. ``secret``: the device does not echo it."""
+        self._answers.sent(str(line), secret=secret)
+        self._transmit(f"{line}\n")
+
+    def _press(self, key: str) -> None:
+        """Press one key without Enter, such as the space for ``--More--``."""
+        self._answers.sent(key, secret=True)
+        self._transmit(key)
+
+    def _pause(self, seconds: float) -> bool:
+        """Wait up to ``seconds`` for the answer to what was typed last."""
+        return self._answers.pause(seconds)
+
+    def _read_pages(self, output: str) -> str:
+        """Page on while the device shows ``--More--``; the whole answer."""
+        started = time.monotonic()
+        while self._answers.at_more and time.monotonic() - started < PAGING_LIMIT_SECONDS:
+            self._press(" ")
+            self._pause(1)
+            page = self._read_channel() if getattr(self, "channel", None) is not None else self._answers.read()
+            if not page or self._answers.cancelled():
+                break
+            output += page
+        return without_paging(output)
+
+    # Commands typed by the user are waiting for an answer: do not cut them off.
+    typed_by_user = False
+
+    def watch_cancel(self, cancelled) -> None:
+        """``cancelled()`` ends every wait at once when the run is stopped."""
+        self._answers.cancelled = cancelled
+
+    @property
+    def interrupted(self) -> bool:
+        """Stopping the run cut a wait short: the last answer is incomplete."""
+        return self._answers.interrupted
+
+    def _wait_closed(self, seconds: float) -> None:
+        """Give the device up to ``seconds`` to end the session itself."""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if getattr(getattr(self, "channel", None), "closed", False) is True:
+                return
+            try:
+                self._receive()
+            except Exception:
+                return
+            time.sleep(POLL_SECONDS)
     
     def connect(self):
         """장비에 연결"""
@@ -134,6 +217,7 @@ class GenericParamikoHandler(CustomDeviceHandler):
         self.channel = None
         self.prompt = None
 
+        self._configured = dict(handler_config or {})
         # handler_overrides 설정 병합 (기본값 <- 사용자 설정)
         self._cfg = dict(self._DEFAULTS)
         if handler_config:
@@ -146,6 +230,18 @@ class GenericParamikoHandler(CustomDeviceHandler):
     def _get_cfg(self, key: str):
         """설정값 조회 헬퍼"""
         return self._cfg.get(key, self._DEFAULTS.get(key))
+
+    def _pause_for(self, key: str) -> None:
+        """Wait for one of the profile's delay settings.
+
+        A delay the profile raised above the default is there because the
+        device needs it, so it is waited in full.
+        """
+        seconds = float(self._get_cfg(key))
+        if key in self._configured and seconds > float(self._DEFAULTS[key]):
+            time.sleep(seconds)
+        else:
+            self._pause(seconds)
 
     def connect(self):
         if self.device.get("connection_type", "").lower() != "ssh":
@@ -168,14 +264,13 @@ class GenericParamikoHandler(CustomDeviceHandler):
             self.channel = self.ssh.invoke_shell(width=shell_width, height=shell_height)
             self.channel.settimeout(self.timeout)
 
-            initial_delay = float(self._get_cfg("initial_delay"))
-            time.sleep(initial_delay)
+            self._pause_for("initial_delay")
             output = self._read_channel()
             self.log_output("초기 출력", output)
             self._update_prompt(output)
             if not self.prompt:
-                self.channel.send("\n")
-                time.sleep(0.5)
+                self._type("")
+                self._pause(0.5)
                 output = self._read_channel()
                 self.log_output("프롬프트 재확인", output)
                 self._update_prompt(output)
@@ -189,14 +284,7 @@ class GenericParamikoHandler(CustomDeviceHandler):
             raise
 
     def _read_channel(self):
-        output = ""
-        read_delay = float(self._get_cfg("read_delay"))
-        time.sleep(read_delay)
-        if self.channel and self.channel.recv_ready():
-            while self.channel.recv_ready():
-                output += self.channel.recv(65535).decode("utf-8", "ignore")
-                time.sleep(0.1)
-        return output
+        return self._answers.read(settle=float(self._get_cfg("read_delay")))
 
     def _update_prompt(self, output: str) -> None:
         if not output:
@@ -215,44 +303,44 @@ class GenericParamikoHandler(CustomDeviceHandler):
             self.logger.debug("skip_enable 설정으로 enable 과정을 건너뜁니다.")
             disable_paging = str(self._get_cfg("disable_paging_command")).strip()
             if disable_paging:
-                self.channel.send(disable_paging + "\n")
-                time.sleep(0.8)
+                self._type(disable_paging)
+                self._pause(0.8)
                 output = self._read_channel()
                 self.log_output(f"{disable_paging} 명령어 후", output)
             return
 
-        self.channel.send("\n")
-        time.sleep(0.5)
+        self._type("")
+        self._pause(0.5)
         output = self._read_channel()
         self._update_prompt(output)
         if self.prompt and "#" in self.prompt:
             disable_paging = str(self._get_cfg("disable_paging_command")).strip()
             if disable_paging:
-                self.channel.send(disable_paging + "\n")
-                time.sleep(0.8)
+                self._type(disable_paging)
+                self._pause(0.8)
                 output = self._read_channel()
                 self.log_output(f"{disable_paging} 명령어 후", output)
             return
 
         enable_cmd = str(self._get_cfg("enable_command")).strip()
         if self.prompt and ">" in self.prompt and enable_cmd:
-            self.channel.send(enable_cmd + "\n")
-            time.sleep(0.8)
+            self._type(enable_cmd)
+            self._pause(0.8)
             output = self._read_channel()
             self.log_output(f"{enable_cmd} 명령어 후", output)
             if "Password" in output or "password" in output:
                 enable_password = self.device.get("enable_password") or self.device.get("password")
                 if enable_password:
-                    self.channel.send(str(enable_password) + "\n")
-                    time.sleep(0.8)
+                    self._type(enable_password, secret=True)
+                    self._pause(0.8)
                     output = self._read_channel()
                     self.log_output("enable 비밀번호 입력 후", output)
             self._update_prompt(output)
 
         disable_paging = str(self._get_cfg("disable_paging_command")).strip()
         if disable_paging:
-            self.channel.send(disable_paging + "\n")
-            time.sleep(0.8)
+            self._type(disable_paging)
+            self._pause(0.8)
             output = self._read_channel()
             self.log_output(f"{disable_paging} 명령어 후", output)
 
@@ -262,31 +350,32 @@ class GenericParamikoHandler(CustomDeviceHandler):
         timeout = timeout or 10
         self.log_output(f"명령어 실행: {command}", "")
         self._read_channel()
-        self.channel.send(command + "\n")
+        self._type(command)
 
-        command_delay = float(self._get_cfg("command_delay"))
         more_pattern = str(self._get_cfg("more_pattern"))
         more_response = str(self._get_cfg("more_response"))
         read_delay = float(self._get_cfg("read_delay"))
 
         full_output = ""
         start = time.time()
-        time.sleep(command_delay)
-        while time.time() - start < timeout:
+        self._pause_for("command_delay")
+        while True:
             chunk = self._read_channel()
             if chunk:
                 full_output += chunk
-                if more_pattern and more_pattern in chunk:
-                    self.channel.send(more_response)
-                    time.sleep(0.3)
+                if more_pattern and more_pattern in chunk and time.time() - start < PAGING_LIMIT_SECONDS:
+                    self._press(more_response)
+                    self._pause(0.3)
                     continue
             if self.prompt and full_output.strip().endswith(self.prompt):
                 break
             if self.prompt_re.search(full_output.splitlines()[-1] if full_output else ""):
                 break
+            if time.time() - start >= timeout:
+                break
             time.sleep(read_delay)
 
-        lines = full_output.splitlines()
+        lines = without_paging(full_output).splitlines()
         if lines and command.strip() in lines[0]:
             lines = lines[1:]
         if lines and self.prompt and self.prompt in lines[-1]:
@@ -315,25 +404,21 @@ def _load_handlers():
 
 _load_handlers() # 이 파일을 임포트하는 시점에 모든 핸들러 로드
 
+def find_handler_class(vendor, os_name, connection_type):
+    """장비 종류와 접속 방식에 맞는 핸들러 클래스. 엑셀 칸 앞뒤의 공백과 대소문자는 구분하지 않습니다."""
+    vendor, os_name, connection_type = (
+        " ".join(str(value or "").casefold().split()) for value in (vendor, os_name, connection_type)
+    )
+    # 레거시 cisco 핸들러 같이 특정 os가 아닌 경우도 찾아보기
+    return HANDLER_REGISTRY.get((vendor, os_name, connection_type)) or HANDLER_REGISTRY.get((vendor, '*', connection_type))
+
+
 def get_custom_handler(device, timeout=10, session_log_file=None):
     """장비 유형에 맞는 커스텀 핸들러 반환"""
-    vendor = device.get('vendor', '').lower()
-    model = device.get('os', '').lower()
-    connection_type = device.get('connection_type', '').lower()
-    
-    key = (vendor, model, connection_type)
-    handler_class = HANDLER_REGISTRY.get(key)
-    
+    key = (device.get('vendor'), device.get('os'), device.get('connection_type'))
+    handler_class = find_handler_class(*key)
     if handler_class:
         logger.debug("핸들러 찾음: %s -> %s", key, handler_class.__name__)
         return handler_class(device, timeout, session_log_file)
-    
-    # 레거시 cisco 핸들러 같이 특정 os가 아닌 경우도 찾아보기
-    key_generic_os = (vendor, '*', connection_type)
-    handler_class = HANDLER_REGISTRY.get(key_generic_os)
-    if handler_class:
-        logger.debug("핸들러 찾음 (Generic OS): %s -> %s", key_generic_os, handler_class.__name__)
-        return handler_class(device, timeout, session_log_file)
-        
     logger.debug("커스텀 핸들러를 찾을 수 없음: %s", key)
     return None

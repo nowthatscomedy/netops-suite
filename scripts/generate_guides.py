@@ -21,6 +21,7 @@ except ModuleNotFoundError:  # Direct execution puts scripts/ on sys.path.
     from app.guides.catalog import extract_heading_section
 
 try:
+    from scripts.guide_capture_fingerprint import picture_bytes
     from scripts.validate_guides import (
         ANCHOR_RE,
         DEFAULT_MANIFEST,
@@ -34,6 +35,7 @@ try:
         validate_repository,
     )
 except ModuleNotFoundError:  # Direct execution puts scripts/ on sys.path.
+    from guide_capture_fingerprint import picture_bytes  # type: ignore[no-redef]
     from validate_guides import (  # type: ignore[no-redef]
         ANCHOR_RE,
         DEFAULT_MANIFEST,
@@ -453,7 +455,7 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
         content = resolved.read_bytes()
         if resolved.suffix.casefold() in TEXT_BUNDLE_SUFFIXES:
             content = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-        files[path.relative_to(root).as_posix()] = content
+        files[path.relative_to(root).as_posix()] = picture_bytes(content)
     return files
 
 

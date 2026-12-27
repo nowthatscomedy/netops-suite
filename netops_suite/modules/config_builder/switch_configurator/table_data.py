@@ -5,8 +5,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from openpyxl import Workbook, load_workbook
-
 from .models import DeviceRecord, Profile
 
 
@@ -156,6 +154,8 @@ def _load_device_table_from_csv(path: Path) -> tuple[list[str], list[dict[str, s
 
 
 def _load_device_table_from_xlsx(path: Path) -> tuple[list[str], list[dict[str, str]]]:
+    from openpyxl import load_workbook  # only when an Excel file is opened
+
     workbook = load_workbook(path, data_only=False)
     sheet = workbook.active
     values = list(sheet.iter_rows(values_only=True))
@@ -200,6 +200,8 @@ def _save_device_table_to_xlsx(
     headers: list[str],
     rows: list[dict[str, str]],
 ) -> None:
+    from openpyxl import Workbook, load_workbook
+
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         workbook = load_workbook(path)

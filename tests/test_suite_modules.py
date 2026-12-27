@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import builtins
+import re
 import importlib.util
 import sys
 from pathlib import Path
@@ -29,7 +30,7 @@ from PySide6.QtWidgets import (
 from app.app_state import AppState
 from app.main_window import MainWindow
 from app.ui.common import confirm_risky_action
-from app.ui.common.theme import APP_STYLE_SHEET
+from app.ui.common.theme import APP_STYLE_SHEET, apply_app_theme
 from app.ui.dialogs.inspector_profile_dialog import (
     InspectorProfileDialog,
     PythonParserDialog,
@@ -41,6 +42,7 @@ from app.utils.app_icon import load_app_icon
 from app.utils.file_utils import DEFAULT_UPDATE_ASSET_PATTERN, resolve_asset_path
 from netops_suite.modules.config_builder import ConfigBuilderService
 from netops_suite.modules.inspector import InspectorRunResult, InspectorService
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 
 
@@ -1049,15 +1051,13 @@ def test_config_builder_tab_embeds_full_builder_and_removes_legacy_shortcuts(
         assert builder.findChild(QWidget, "configBuilderRightPanel") is not None
         assert builder.findChild(QWidget, "configBuilderAdvancedPanel").isHidden()
         assert "QWidget#configBuilderEmbeddedCentral" in builder.styleSheet()
-        assert "background: #f3f6fb" in builder.styleSheet()
         assert (
             builder.findChild(QPushButton, "configBuilderSampleStartButton").text()
             == "샘플로 시작"
         )
         assert "QGroupBox::title" in builder.styleSheet()
-        assert "border: 1px solid #dce4f0;" in builder.styleSheet()
         group_box_style = builder.styleSheet().split("QGroupBox {", 1)[1].split("}", 1)[0]
-        assert "border-top" not in group_box_style
+        assert f"border: 1px solid {tokens.LINE};" in group_box_style
         assert builder.open_file_button.text() == "장비 변수 파일 열기"
         assert builder.add_row_button.text() == "빈 행 추가"
         assert builder.advanced_toggle_button.text() == "고급 작업"
@@ -1513,7 +1513,7 @@ def test_inspector_tab_buttons_use_clear_workflow_labels(qt_app, tmp_path: Path)
         assert not tab.command_fields.isHidden()
         assert tab.command_path_edit.isEnabled()
         assert tab.command_button.isEnabled()
-        assert "명령 파일" in tab.command_path_edit.placeholderText()
+        assert tab.command_path_edit.placeholderText() == "예: C:\\Temp\\commands.txt"
         assert not tab.run_button.isEnabled()
         tab.command_file_radio.setChecked(True)
         tab.command_path_edit.setText(str(tmp_path / "commands.txt"))
@@ -1736,6 +1736,7 @@ def test_inspector_result_excel_opens_once_per_explicit_action(
 
 
 def test_inspector_tab_top_sections_use_white_background(qt_app, tmp_path: Path):
+    apply_app_theme(qt_app)
     state = SimpleNamespace(
         thread_pool=QThreadPool.globalInstance(),
         paths=SimpleNamespace(data_root=tmp_path / "data"),
@@ -1753,13 +1754,12 @@ def test_inspector_tab_top_sections_use_white_background(qt_app, tmp_path: Path)
         assert execution_group is not None
         assert validation_group is not None
         assert top_scroll is not None
-        style = top_scroll.styleSheet()
-        assert "QGroupBox#inspectorProfileGroup" in style
-        assert "QGroupBox#inspectorInventoryGroup" in style
-        assert "QGroupBox#inspectorExecutionGroup" in style
-        assert "QGroupBox#inspectorValidationGroup" in style
-        assert "QWidget#inspectorTopPanel" in style
-        assert "#ffffff" in style
+        # White panels: the sections take the theme's style, not their own.
+        assert top_scroll.styleSheet() == ""
+        for group in (profile_group, inventory_group, execution_group, validation_group):
+            assert group.styleSheet() == ""
+        panel = execution_group.grab().toImage()
+        assert panel.pixelColor(panel.width() // 2, 6).name() == tokens.SURFACE
     finally:
         tab.close()
 
@@ -1862,14 +1862,55 @@ def test_main_window_falls_back_from_retired_assistant_page(qt_app, tmp_path: Pa
         window.close()
 
 
-def test_main_workspace_separates_navigation_surface_and_task_cards():
-    assert "background: #101d32;" in APP_STYLE_SHEET
-    assert "background: #f3f6fb;" in APP_STYLE_SHEET
-    assert "QFrame#taskCard { background: #ffffff;" in APP_STYLE_SHEET
+def test_panels_sit_on_a_tinted_canvas_one_level_deep():
+    navigation = APP_STYLE_SHEET.split("QFrame#sideNavigation {", 1)[1].split("}", 1)[0]
+    assert f"background: {tokens.SIDEBAR};" in navigation
+    window = APP_STYLE_SHEET.split("QFrame#workspacePanel {", 1)[1].split("}", 1)[0]
+    assert f"background: {tokens.CANVAS};" in window
     assert "QGroupBox::title" in APP_STYLE_SHEET
     group_box_style = APP_STYLE_SHEET.split("QGroupBox {", 1)[1].split("}", 1)[0]
-    assert "background: #ffffff;" in group_box_style
-    assert "border-radius: 10px;" in group_box_style
+    assert f"background: {tokens.SURFACE};" in group_box_style
+    assert f"border-radius: {tokens.PANEL_RADIUS};" in group_box_style
+    # Inside a panel nothing gets a box of its own again, and no box has one thick colored side.
+    inner = APP_STYLE_SHEET.split("QWidget#wirelessStatusCard, QWidget#wirelessDetailPanel {", 1)[1].split("}", 1)[0]
+    assert "border: 0;" in inner
+    assert "border-left" not in APP_STYLE_SHEET
+    assert "@" not in APP_STYLE_SHEET  # every token was filled in
+
+
+def test_colors_are_defined_only_in_the_token_module():
+    """A color typed into a screen is how the screens drifted apart before."""
+    drawings = {Path("app/utils/app_icon.py"), Path("netops_suite/modules/config_builder/switch_configurator/app_icon.py")}
+    allowed = drawings | {Path("netops_suite/ui/tokens.py")}
+    offenders = [
+        str(path)
+        for root in (Path("app"), Path("netops_suite"))
+        for path in root.rglob("*.py")
+        if path not in allowed and re.search(r"#[0-9a-fA-F]{6}\b", path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+@pytest.mark.parametrize(
+    ("text", "background"),
+    [
+        (tokens.TEXT, tokens.CANVAS), (tokens.MUTED, tokens.CANVAS), (tokens.MUTED, tokens.HEADER),
+        (tokens.MUTED, tokens.HOVER), (tokens.PLACEHOLDER, tokens.SURFACE), (tokens.TEXT, tokens.PROGRESS),
+        (tokens.ON_ACCENT, tokens.ACCENT), (tokens.ACCENT, tokens.SURFACE), (tokens.ACCENT_HOVER, tokens.SELECTED),
+        (tokens.SIDEBAR_TEXT, tokens.SIDEBAR), (tokens.SIDEBAR_MUTED, tokens.SIDEBAR),
+        (tokens.ON_ACCENT, tokens.SIDEBAR_SELECTED), (tokens.ON_ACCENT, tokens.SIDEBAR_HOVER),
+        (tokens.OK, tokens.OK_TINT), (tokens.WARN, tokens.WARN_TINT), (tokens.ERROR, tokens.ERROR_TINT),
+        (tokens.OK, tokens.SURFACE), (tokens.WARN, tokens.CANVAS), (tokens.ERROR, tokens.SURFACE),
+    ],
+)
+def test_text_is_readable_on_every_background_it_appears_on(text, background):
+    def luminance(color: str) -> float:
+        channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+        linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    light, dark = sorted((luminance(text), luminance(background)), reverse=True)
+    assert (light + 0.05) / (dark + 0.05) >= 4.5
 
 
 def test_interface_tab_skips_startup_refresh_without_admin(qt_app, tmp_path: Path):
@@ -2003,20 +2044,20 @@ def test_action_button_helper_sets_role_icon_and_state(qt_app):
 
 
 def test_action_button_kinds_emphasize_execution_and_keep_secondary_actions_neutral(qt_app):
-    forbidden_backgrounds = {"#ecfdf3", "#dcfce7", "#fff1f2", "#ffe4e6", "#eef8eb", "#fff1ed"}
-    forbidden_text_colors = {"#166534", "#b42318", "#9a3412", "#92400e"}
+    forbidden_backgrounds = {tokens.OK_TINT, tokens.WARN_TINT, tokens.ERROR_TINT}
+    forbidden_text_colors = {tokens.OK, tokens.WARN, tokens.ERROR}
 
     for kind in ActionKind:
         button = make_action_button("Action", kind)
         button_style = button.styleSheet().split("QPushButton {", 1)[1].split("}", 1)[0]
 
         if kind in {ActionKind.PRIMARY, ActionKind.START}:
-            assert "background: #2563eb;" in button_style
-            assert "color: #ffffff;" in button_style
+            assert f"background: {tokens.ACCENT};" in button_style
+            assert f"color: {tokens.ON_ACCENT};" in button_style
         else:
-            assert "background: #ffffff;" in button_style
-            assert "color: #182230;" in button_style
-            assert "border: 1px solid #cbd5e1;" in button_style
+            assert f"background: {tokens.SURFACE};" in button_style
+            assert f"color: {tokens.TEXT};" in button_style
+            assert f"border: 1px solid {tokens.CONTROL_LINE};" in button_style
         assert not any(color in button_style for color in forbidden_backgrounds)
         assert not any(color in button_style for color in forbidden_text_colors)
 

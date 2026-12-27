@@ -8,7 +8,7 @@
 
 ## 새 기능 또는 변경 기능 문서화
 
-사용자에게 보이는 새 기능은 먼저 `app/assistant/capabilities.py`의 공개 기능 계약에 등록합니다. 공개 화면명, 가이드 ID·경로, 검색 의도, 지원 수준, 입력·제약·위험도와 연결된 내부 도구를 작성한 뒤 다음 명령을 실행합니다.
+사용자에게 보이는 새 기능은 먼저 `app/guides/capabilities.py`의 공개 기능 계약에 등록합니다. 공개 화면명, 가이드 ID·경로, 검색 의도, 지원 수준, 입력·제약·위험도와 연결된 내부 도구를 작성한 뒤 다음 명령을 실행합니다.
 
 ```powershell
 python scripts/generate_guides.py sync-capabilities

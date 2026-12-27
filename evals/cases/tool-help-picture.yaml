@@ -1,0 +1,20 @@
+title: 화면을 바꾸면 그 화면이 보이는 설명서 그림을 모두 낡았다고 한다
+layer: 도구
+happened: >
+  2026-12-27: Ping 화면의 예시 문구를 고쳤는데, 같은 화면이 보이는 도움말 그림은 예전 문구로 남았다.
+  그 그림에 연결된 파일 목록에 Ping 화면이 없어서 가이드 검사도 통과했다.
+start:
+  - python: |
+      from pathlib import Path
+      path = Path("app/ui/tabs/diagnostics/ping.py")
+      text = path.read_text(encoding="utf-8")
+      assert "192.168.0.254" in text
+      path.write_text(text.replace("192.168.0.254", "192.168.0.253"), encoding="utf-8", newline="\n")
+checks:
+  - what: Ping 화면이 바뀌면 진단 그림과 도움말 그림을 모두 말한다
+    python: |
+      import subprocess, sys
+      done = subprocess.run([sys.executable, "scripts/validate_guides.py"], capture_output=True, text=True, encoding="utf-8")
+      text = done.stdout + done.stderr
+      missing = [name for name in ("guide_diagnostics_overview", "guide_context_help") if name not in text]
+      raise SystemExit(f"not named: {', '.join(missing)}" if missing else 0)

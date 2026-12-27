@@ -35,6 +35,7 @@ from app.models.result_models import PingResult, TcpCheckResult
 from app.ui.common import JobRunner, nullable_number_sort_value, sortable_table_item
 from app.ui.common.disclosure import make_page_header
 from app.ui.common.required import mark_missing
+from app.ui.common.theme import measure_when_styled
 from app.ui.tabs.diagnostics.dns import DnsDiagnosticsMixin
 from app.ui.tabs.diagnostics.ftp import FtpDiagnosticsMixin
 from app.ui.tabs.diagnostics.iperf import IperfDiagnosticsMixin
@@ -47,6 +48,7 @@ from app.ui.tabs.diagnostics.tools import ToolsDiagnosticsMixin
 from app.ui.tabs.diagnostics.trace import TraceDiagnosticsMixin
 from app.utils.file_utils import timestamped_export_path
 from app.utils.validators import ValidationError, parse_positive_int, validate_host_input
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
@@ -124,6 +126,9 @@ class DiagnosticsTab(
 
         self.ping_row_map: dict[tuple[str, str], int] = {}
         self.tcp_row_map: dict[tuple[str, str, int], int] = {}
+        # Where each target stands in the list the user typed.
+        self._ping_places: dict[tuple[str, str], int] = {}
+        self._tcp_places: dict[tuple[str, str, int], int] = {}
         self.trace_row_map: dict[int, int] = {}
         self.arp_subnet_candidates: list[str] = []
         self._arp_scan_history: dict[str, dict[str, str]] = {}
@@ -187,6 +192,7 @@ class DiagnosticsTab(
             return
         self._tools_startup_requested = True
         self.refresh_arp_subnets()
+        self._refresh_oui_status_labels()
 
     def _initialize_iperf_tab(self) -> None:
         if self._iperf_startup_requested:
@@ -200,7 +206,7 @@ class DiagnosticsTab(
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
-        layout.addWidget(make_page_header("연결 진단", "도구를 고르고 대상을 입력한 뒤 실행하세요."), 0)
+        layout.addWidget(make_page_header("연결 진단", page="diagnostics"), 0)
         # Retain legacy actions for saved integrations without exposing a second
         # target entry or sixteen competing launch buttons.
         self.quick_diagnostics_bar = self._build_quick_diagnostics_bar()
@@ -319,7 +325,7 @@ class DiagnosticsTab(
     @staticmethod
     def _show_diagnostic_input_error(label: QLabel, field: QWidget, message: str) -> None:
         label.setText(message)
-        label.setStyleSheet("color:#b42318;")
+        label.setStyleSheet(f"color:{tokens.ERROR};")
         label.setWordWrap(True)
         label.show()
         mark_missing(field)
@@ -329,20 +335,20 @@ class DiagnosticsTab(
         bar = QFrame()
         bar.setObjectName("quickDiagnosticsBar")
         bar.setStyleSheet(
-            """
+            tokens.fill("""
             QFrame#quickDiagnosticsBar {
-                background:#ffffff;
-                border:1px solid #e4e7ec;
+                background:@surface@;
+                border:1px solid @line@;
                 border-radius:4px;
             }
             QLabel#quickDiagnosticsTitle {
-                color:#344054;
+                color:@text@;
                 font-weight:700;
             }
             QLabel#quickDiagnosticsStatus {
-                color:#667085;
+                color:@muted@;
             }
-            """
+            """)
         )
         layout = QVBoxLayout(bar)
         layout.setContentsMargins(10, 8, 10, 8)
@@ -416,10 +422,14 @@ class DiagnosticsTab(
             setattr(self, attr_name, button)
             self.quick_action_buttons.append(button)
             action_grid.addWidget(button, index // 8, index % 8)
-        uniform_button_width = max(button.sizeHint().width() for button in self.quick_action_buttons)
+        def fit_columns() -> None:
+            uniform_button_width = max(button.sizeHint().width() for button in self.quick_action_buttons)
+            for column in range(8):
+                action_grid.setColumnMinimumWidth(column, uniform_button_width)
+
         for column in range(8):
-            action_grid.setColumnMinimumWidth(column, uniform_button_width)
             action_grid.setColumnStretch(column, 1)
+        measure_when_styled(fit_columns)
         layout.addLayout(action_grid)
 
         self.quick_target_edit.returnPressed.connect(self.run_quick_ping)
@@ -564,7 +574,7 @@ class DiagnosticsTab(
         self.subnet_calc_prefix_edit.clear()
         self._clear_subnet_calc_results()
         self.subnet_calc_status_label.setText("Prefix 또는 서브넷 마스크를 입력하면 계산합니다.")
-        self.subnet_calc_status_label.setStyleSheet("color:#475467;")
+        self.subnet_calc_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.subnet_calc_prefix_edit.setFocus()
         self._set_quick_status("서브넷 계산에는 Prefix가 필요합니다.", "warning")
 
@@ -707,7 +717,7 @@ class DiagnosticsTab(
 
     def _set_quick_status(self, message: str, kind: str = "info") -> None:
         self.quick_status_label.setText(message)
-        self.quick_status_label.setStyleSheet("color:#667085;")
+        self.quick_status_label.setStyleSheet(f"color:{tokens.MUTED};")
 
     def _current_tool_key(self) -> str:
         index = self.diagnostic_stack.currentIndex()
@@ -759,46 +769,20 @@ class DiagnosticsTab(
     def _sortable_table_item(self, text: str, sort_value=None) -> QTableWidgetItem:
         return sortable_table_item(text, sort_value)
 
-    def _capture_sort_state(self, table: QTableWidget) -> tuple[bool, int, Qt.SortOrder]:
-        header = table.horizontalHeader()
-        return table.isSortingEnabled(), header.sortIndicatorSection(), header.sortIndicatorOrder()
-
-    def _restore_sort_state(self, table: QTableWidget, sort_state: tuple[bool, int, Qt.SortOrder]) -> None:
-        sorting_enabled, section, order = sort_state
-        if not sorting_enabled:
-            return
-        table.setSortingEnabled(True)
-        if 0 <= section < table.columnCount():
-            table.sortItems(section, order)
-
     def _nullable_number_sort_value(self, value: float | int | None) -> tuple[int, float]:
         return nullable_number_sort_value(value)
 
     def _build_subnet_metric_card(self, title: str, accent_color: str) -> tuple[QWidget, QLabel]:
         card = QWidget()
         card.setObjectName("subnetMetricCard")
-        card.setStyleSheet(
-            """
-            QWidget#subnetMetricCard {
-                background:transparent;
-                border:0;
-                border-bottom:1px solid #e4e7ec;
-                border-radius:0;
-            }
-            QLabel {
-                border:none;
-            }
-            """
-        )
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(4)
-        card.setMinimumHeight(58)
+        layout.setContentsMargins(0, 0, 12, 4)
+        layout.setSpacing(2)
 
         title_label = QLabel(title)
-        title_label.setStyleSheet("color:#667085; font-weight:600;")
+        title_label.setStyleSheet(f"color:{tokens.MUTED}; font-size:12px;")
         value_label = QLabel("-")
-        value_label.setStyleSheet(f"color:{accent_color}; font-size:14px; font-weight:700;")
+        value_label.setStyleSheet(f"color:{accent_color}; font-size:14px; font-weight:600;")
         value_label.setWordWrap(True)
 
         layout.addWidget(title_label)
@@ -811,8 +795,6 @@ class DiagnosticsTab(
                 label.setText("-")
         if hasattr(self, "subnet_calc_summary_widget"):
             self.subnet_calc_summary_widget.hide()
-        if hasattr(self, "subnet_calc_result_hint"):
-            self.subnet_calc_result_hint.hide()
         if hasattr(self, "subnet_calc_empty_label"):
             self.subnet_calc_empty_label.show()
         if hasattr(self, "subnet_calc_detail_table"):
@@ -828,8 +810,6 @@ class DiagnosticsTab(
         self.subnet_calc_summary_labels["host_range"].setText(details["host_range"])
         self.subnet_calc_summary_labels["broadcast_address"].setText(details["broadcast_address"])
         self.subnet_calc_summary_labels["usable_hosts"].setText(details["usable_hosts"])
-        self.subnet_calc_result_hint.show()
-        self.subnet_calc_result_hint.setText("중요 값은 위 카드에 요약되고, 상세 값은 아래 표에서 바로 확인할 수 있습니다.")
 
         rows = [
             ("입력 IPv4", details["ip_address"]),
@@ -851,8 +831,8 @@ class DiagnosticsTab(
         self.subnet_calc_detail_table.show()
         for row, (label_text, value_text) in enumerate(rows):
             label_item = QTableWidgetItem(label_text)
-            label_item.setForeground(QColor("#475467"))
-            label_item.setBackground(QColor("#f8fafc"))
+            label_item.setForeground(QColor(tokens.MUTED))
+            label_item.setBackground(QColor(tokens.SUBTLE))
             value_item = QTableWidgetItem(value_text)
             self.subnet_calc_detail_table.setItem(row, 0, label_item)
             self.subnet_calc_detail_table.setItem(row, 1, value_item)

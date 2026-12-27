@@ -8,12 +8,13 @@ import socket
 import subprocess
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from app.models.result_models import TcpCheckResult
 from app.utils.parser import parse_port_list, parse_target_entries
 from app.utils.process_utils import no_window_creationflags, windows_console_encoding
+from app.utils.response_times import ResponseTimes
 
 
 class TcpCheckService:
@@ -48,9 +49,8 @@ class TcpCheckService:
 
         endpoint_count = len(targets) * len(ports)
         worker_count = endpoint_count if max_workers is None else max(1, min(max_workers, endpoint_count))
-        results: list[TcpCheckResult] = []
         with ThreadPoolExecutor(max_workers=worker_count) as executor:
-            future_map = {
+            running = [
                 executor.submit(
                     self._run_single_check,
                     name,
@@ -61,13 +61,11 @@ class TcpCheckService:
                     continuous,
                     progress_callback,
                     cancel_event,
-                ): (name, target, port)
+                )
                 for name, target in targets
                 for port in ports
-            }
-            for future in as_completed(future_map):
-                results.append(future.result())
-        return sorted(results, key=lambda item: (item.name.lower(), item.target.lower(), item.port))
+            ]
+            return [future.result() for future in running]  # in the order entered
 
     def _run_single_check(
         self,
@@ -125,7 +123,7 @@ class TcpCheckService:
         output_queue: queue.Queue[str | None] = queue.Queue()
         sent = 0
         successful = 0
-        measurements: list[float] = []
+        measurements = ResponseTimes()
         last_seen = ""
         last_status = "대기"
         summary_sent = 0
@@ -184,7 +182,7 @@ class TcpCheckService:
 
             sent += 1
             elapsed_ms = float(match.group("time"))
-            measurements.append(elapsed_ms)
+            measurements.add(elapsed_ms)
             last_seen = match.group("timestamp").split()[-1]
             if "open" in match.group("status").lower():
                 successful += 1
@@ -201,9 +199,9 @@ class TcpCheckService:
                 successful=successful,
                 failed=max(sent - successful, 0),
                 packet_loss=round(((sent - successful) / sent) * 100, 2) if sent else 0.0,
-                min_response_ms=min(measurements) if measurements else None,
-                response_ms=round(sum(measurements) / len(measurements), 2) if measurements else None,
-                max_response_ms=max(measurements) if measurements else None,
+                min_response_ms=measurements.shortest,
+                response_ms=measurements.average,
+                max_response_ms=measurements.longest,
                 last_seen=last_seen,
             )
             if progress_callback is not None:
@@ -236,9 +234,9 @@ class TcpCheckService:
             successful=successful,
             failed=failed,
             packet_loss=round((failed / sent) * 100, 2) if sent else 0.0,
-            min_response_ms=min(measurements) if measurements else None,
-            response_ms=round(sum(measurements) / len(measurements), 2) if measurements else None,
-            max_response_ms=max(measurements) if measurements else None,
+            min_response_ms=measurements.shortest,
+            response_ms=measurements.average,
+            max_response_ms=measurements.longest,
             last_seen=last_seen,
             error="" if sent > 0 else "tcping 출력 결과를 해석하지 못했습니다.",
         )
@@ -257,7 +255,7 @@ class TcpCheckService:
         timeout_seconds = max(timeout_ms / 1000.0, 0.1)
         sent = 0
         successful = 0
-        measurements: list[float] = []
+        measurements = ResponseTimes()
         last_seen = ""
         last_error = ""
 
@@ -277,7 +275,7 @@ class TcpCheckService:
             elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
 
             sent += 1
-            measurements.append(elapsed_ms)
+            measurements.add(elapsed_ms)
             if success:
                 successful += 1
             last_seen = datetime.now().strftime("%H:%M:%S")
@@ -291,9 +289,9 @@ class TcpCheckService:
                 successful=successful,
                 failed=max(sent - successful, 0),
                 packet_loss=round(((sent - successful) / sent) * 100, 2) if sent else 0.0,
-                min_response_ms=min(measurements) if measurements else None,
-                response_ms=round(sum(measurements) / len(measurements), 2),
-                max_response_ms=max(measurements) if measurements else None,
+                min_response_ms=measurements.shortest,
+                response_ms=measurements.average,
+                max_response_ms=measurements.longest,
                 last_seen=last_seen,
                 error="" if success else last_error,
             )
@@ -318,9 +316,9 @@ class TcpCheckService:
             successful=successful,
             failed=max(sent - successful, 0),
             packet_loss=round(((sent - successful) / sent) * 100, 2) if sent else 0.0,
-            min_response_ms=min(measurements) if measurements else None,
-            response_ms=round(sum(measurements) / len(measurements), 2) if measurements else None,
-            max_response_ms=max(measurements) if measurements else None,
+            min_response_ms=measurements.shortest,
+            response_ms=measurements.average,
+            max_response_ms=measurements.longest,
             last_seen=last_seen,
             error="" if successful > 0 else last_error,
         )

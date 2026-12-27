@@ -35,6 +35,11 @@ class WirelessService:
         self.powershell = powershell
         self.logger = logger
         self.oui_service = oui_service
+        self._closing = threading.Event()
+
+    def stop_waiting(self) -> None:
+        """The app is closing: do not wait for a Wi-Fi scan to finish."""
+        self._closing.set()
 
     def get_wireless_info(self) -> WirelessInfo:
         completed = subprocess.run(
@@ -58,8 +63,15 @@ class WirelessService:
         cancel_event: threading.Event | None = None,
     ) -> list[NearbyAccessPoint]:
         self._request_native_wifi_scan(cancel_event)
-        if cancel_event is not None and cancel_event.is_set():
+        if self._closing.is_set() or (cancel_event is not None and cancel_event.is_set()):
             return []
+        return self._read_access_points(include_oui)
+
+    def known_access_points(self) -> list[NearbyAccessPoint]:
+        """What Windows remembers from its own scans: at once, but not always complete."""
+        return self._read_access_points(include_oui=True)
+
+    def _read_access_points(self, include_oui: bool) -> list[NearbyAccessPoint]:
         completed = subprocess.run(
             ["netsh", "wlan", "show", "networks", "mode=bssid"],
             capture_output=True,
@@ -320,10 +332,7 @@ class WirelessService:
             self.logger.debug("Native Wi-Fi scan request failed: %s", exc)
             return
         if scan_count:
-            if cancel_event is not None:
-                cancel_event.wait(2.0)
-            else:
-                time.sleep(2.0)
+            (cancel_event or self._closing).wait(2.0)
 
     def _wlan_scan_all_interfaces(self) -> int:
         wlanapi = ctypes.WinDLL("wlanapi.dll")

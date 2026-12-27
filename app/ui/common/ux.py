@@ -1,91 +1,30 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QCheckBox, QLabel, QMenu, QMessageBox, QSizePolicy, QStyle, QStyleOptionButton, QToolButton
+from PySide6.QtWidgets import QCheckBox, QLabel, QMenu, QMessageBox, QSizePolicy, QToolButton
 from shiboken6 import isValid
 
+from app.ui.common.theme import polish_workspace
+from netops_suite.ui import tokens
 
+
+# Message text and the tint behind it. A plain note has no box; a tint means
+# something finished, needs attention or failed.
 _STATUS_STYLES = {
-    "info": ("#eef4ff", "#355d94", "#dce7f8", "#3b82f6"),
-    "success": ("#eef9f3", "#267453", "#d9eee2", "#10b981"),
-    "warning": ("#fff8eb", "#956415", "#f3e6c8", "#e2a52f"),
-    "error": ("#fff1f2", "#b43e4e", "#f5dce0", "#ef6b78"),
+    "info": (tokens.MUTED, ""),
+    "success": (tokens.OK, tokens.OK_TINT),
+    "warning": (tokens.WARN, tokens.WARN_TINT),
+    "error": (tokens.ERROR, tokens.ERROR_TINT),
 }
-
-_VISIBLE_CHECKBOX_STYLE = """
-QCheckBox::indicator {
-    width: 14px;
-    height: 14px;
-    border: 1px solid #94a3b8;
-    border-radius: 3px;
-    background: #ffffff;
-}
-QCheckBox::indicator:hover {
-    border-color: #64748b;
-}
-QCheckBox::indicator:checked {
-    background: #475467;
-    border: 1px solid #344054;
-}
-QCheckBox::indicator:checked:disabled {
-    background: #94a3b8;
-    border-color: #64748b;
-}
-QCheckBox::indicator:unchecked:disabled {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
-}
-"""
-
-
-class _VisibleCheckBox(QCheckBox):
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-
-        option = QStyleOptionButton()
-        self.initStyleOption(option)
-        indicator_rect = self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, self)
-        if not indicator_rect.isValid():
-            return
-
-        checked = self.isChecked()
-        enabled = self.isEnabled()
-        fill = QColor("#475467" if checked and enabled else "#94a3b8" if checked else "#ffffff")
-        border = QColor("#344054" if checked and enabled else "#64748b" if checked else "#94a3b8")
-        if not enabled and not checked:
-            fill = QColor("#f1f5f9")
-            border = QColor("#cbd5e1")
-
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        box = indicator_rect.adjusted(1, 1, -1, -1)
-        painter.setPen(QPen(border, 1))
-        painter.setBrush(fill)
-        painter.drawRoundedRect(box, 3, 3)
-
-        if checked:
-            check_path = QPainterPath()
-            check_path.moveTo(box.left() + box.width() * 0.25, box.top() + box.height() * 0.53)
-            check_path.lineTo(box.left() + box.width() * 0.43, box.top() + box.height() * 0.70)
-            check_path.lineTo(box.left() + box.width() * 0.76, box.top() + box.height() * 0.32)
-            pen = QPen(QColor("#ffffff"), 2)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            painter.setPen(pen)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawPath(check_path)
 
 
 def ensure_visible_checkbox(checkbox: QCheckBox) -> QCheckBox:
-    existing_style = checkbox.styleSheet().strip()
-    checkbox.setStyleSheet(f"{existing_style}\n{_VISIBLE_CHECKBOX_STYLE}" if existing_style else _VISIBLE_CHECKBOX_STYLE)
     checkbox.setMinimumHeight(max(checkbox.minimumHeight(), 24))
     return checkbox
 
 
 def make_visible_checkbox(text: str = "") -> QCheckBox:
-    return ensure_visible_checkbox(_VisibleCheckBox(text))
+    return ensure_visible_checkbox(QCheckBox(text))
 
 
 def make_step_hint(text: str) -> QLabel:
@@ -95,23 +34,14 @@ def make_step_hint(text: str) -> QLabel:
     label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
     label.setMaximumHeight(42)
-    label.setStyleSheet(
-        "background:transparent; color:#475467; border:0; border-left:3px solid #d0d5dd; "
-        "padding:3px 0 3px 8px; font-weight:500;"
-    )
+    label.setStyleSheet(f"color:{tokens.MUTED};")
     return label
 
 
-def make_empty_state(text: str) -> QLabel:
-    label = QLabel(text)
-    label.setObjectName("emptyState")
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setWordWrap(True)
-    label.setStyleSheet(
-        "background:#f7f9fd; color:#7889a2; padding:14px 12px; "
-        "border:1px dashed #cddbef; border-radius:8px;"
-    )
-    return label
+def make_empty_state(text: str, symbol: str = "table") -> QLabel:
+    from app.ui.common.visuals import EmptyState
+
+    return EmptyState(text, symbol)
 
 
 def make_dialog_intro(text: str) -> QLabel:
@@ -122,9 +52,19 @@ def make_dialog_intro(text: str) -> QLabel:
     return label
 
 
+class _PolishBeforeShow(QObject):
+    """Applies the shared layout details once the dialog has been filled in."""
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.Polish:
+            polish_workspace(watched)
+        return False
+
+
 def polish_dialog(dialog, layout=None) -> None:
     dialog.setObjectName("subDialog")
     dialog.setSizeGripEnabled(True)
+    dialog.installEventFilter(_PolishBeforeShow(dialog))
     if layout is not None:
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
@@ -183,12 +123,12 @@ def make_inline_status(kind: str = "info", text: str = "") -> QLabel:
 
 
 def set_inline_status(label: QLabel, kind: str, text: str) -> None:
-    background, color, border, accent = _STATUS_STYLES.get(kind, _STATUS_STYLES["info"])
+    color, tint = _STATUS_STYLES.get(kind, _STATUS_STYLES["info"])
     label.setText(text)
-    label.setStyleSheet(
-        f"background:{background}; color:{color}; border:1px solid {border}; "
-        f"border-left:3px solid {accent}; border-radius:6px; padding:6px 9px 6px 8px;"
-    )
+    box = f"background:{tint}; border-radius:{tokens.RADIUS}; padding:6px 9px;" if tint else "padding:2px 0;"
+    style = f"color:{color}; {box}"
+    if label.styleSheet() != style:  # running counts change the text many times a second
+        label.setStyleSheet(style)
     label.setVisible(bool(text))
 
 

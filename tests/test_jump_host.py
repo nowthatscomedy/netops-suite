@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import threading
 from pathlib import Path
 
 import pandas as pd
@@ -14,6 +15,7 @@ with InspectorService()._runtime_import_path():
     from core.command_patterns import FORBIDDEN_VARIABLES
     from core.jump_host import (
         JumpedDeviceHandler,
+        JumpedDeviceLostError,
         JumpHostError,
         JumpHostLogins,
         JumpHostSession,
@@ -42,7 +44,8 @@ class FakeFirewallShell:
     MODE_PROMPTS = {"global": "FW01 (global) # ", "root": "root@fw:~# "}
 
     def __init__(
-        self, switches: dict[str, FakeSwitch], prompt: str = "FW01# ", enable_secret: str = "core-secret"
+        self, switches: dict[str, FakeSwitch], prompt: str = "FW01# ", enable_secret: str = "core-secret",
+        drop_on: str = "",
     ):
         self.switches = switches
         self.base = prompt
@@ -58,6 +61,8 @@ class FakeFirewallShell:
         self.password_attempts = 3  # wrong passwords before ssh gives up
         self.login_user = ""  # account ssh uses when the command names none
         self.account = ""
+        self.drop_on = drop_on  # device command on which its ssh session ends
+        self.typed_on_jump: list[str] = []
         self.sent: list[str] = []
         self.commands_on: dict[str, list[str]] = {}
         self._pending = ""
@@ -104,6 +109,8 @@ class FakeFirewallShell:
         return f"{self.target.name}{mode}"
 
     def _line(self, line: str) -> None:
+        if self.state == "firewall":
+            self.typed_on_jump.append(line)
         if self.state == "firewall":
             if line.startswith("ssh "):
                 words = line.split()
@@ -188,7 +195,10 @@ class FakeFirewallShell:
             assert self.target is not None
             self.commands_on.setdefault(self.target.name, []).append(line)
             mode = "#" if self.state == "enable" else ">"
-            if line == "enable":
+            if self.drop_on and line == self.drop_on:
+                name, self.state, self.target = self.target.name, "firewall", None
+                self.out.append(f"{line}\r\nConnection to {name} closed by remote host.\r\n" + self.prompt)
+            elif line == "enable":
                 self.state = "enable_password"
                 self.out.append(line + "\r\nPassword: ")
             elif line in {"exit", "logout"}:
@@ -221,12 +231,18 @@ class FakeClient:
         pass
 
 
+class FastSession(JumpHostSession):
+    """A session with the fake shell, which answers at once: look for the answer often."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.poll_interval = 0.01
+
+
 def _session(shell: FakeFirewallShell, connects: list[dict] | None = None, **spec_overrides) -> JumpHostSession:
     spec = JumpHostSpec(**{"host": "192.0.2.1", "username": "fwadmin", "password": "fw-pass", **spec_overrides})
     log = connects if connects is not None else []
-    session = JumpHostSession(spec, timeout=2, client_factory=lambda _device, _log: FakeClient(shell, log))
-    session.poll_interval = 0.01
-    return session
+    return FastSession(spec, timeout=2, client_factory=lambda _device, _log: FakeClient(shell, log))
 
 
 FAST_HANDLER = {"initial_delay": 0, "command_delay": 0, "read_delay": 0.01}
@@ -590,6 +606,45 @@ def test_unreachable_device_does_not_blame_the_account():
     assert "계정이 없어" not in str(exc.value)
 
 
+@pytest.mark.parametrize("jump_command", ["ssh {username}@{ip}", "supermode; ssh {username}@{ip}"])
+def test_device_that_drops_mid_inspection_stops_before_typing_on_the_jump_host(jump_command):
+    shell = FakeFirewallShell(
+        {"10.0.0.5": FakeSwitch("SW5"), "10.0.0.6": FakeSwitch("SW6")}, prompt="ops@jump:~> "
+    )
+    shell.drop_on = "show inventory"
+    connects: list[dict] = []
+    session = _session(shell, connects)
+    device = _device(jump_command=jump_command, jump_enable_password="core-secret")
+    handler = JumpedDeviceHandler(device, session, timeout=2, handler_config=FAST_HANDLER)
+    handler.connect()
+    assert "Version" in handler.send_command("show version")
+    typed = list(shell.typed_on_jump)
+    with pytest.raises(JumpedDeviceLostError, match="점검 중 장비 세션이 끊어졌습니다") as exc:
+        handler.send_command("show inventory")
+    assert "10.0.0.5" in str(exc.value) and "closed by remote host" in str(exc.value)
+    assert not exc.value.retryable and "다시 실행" in action_hint(str(exc.value))
+    with pytest.raises(JumpedDeviceLostError):
+        handler.send_command("show running-config")
+    handler.disconnect()
+    assert shell.typed_on_jump == typed  # neither the next command nor the exit
+
+    # The session is still good for the next device, already prepared.
+    session.open_hop(_device("10.0.0.6", jump_command=jump_command, jump_enable_password="core-secret"))
+    assert session.hop_prompt == "SW6>" and len(connects) == 1
+    assert shell.sent.count("supermode\n") == jump_command.count("supermode")
+
+
+def test_dropped_device_with_the_jump_hosts_own_prompt_is_noticed():
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("Switch")}, prompt="Switch>")
+    shell.drop_on = "show inventory"
+    session = _session(shell)
+    handler = JumpedDeviceHandler(_device(), session, timeout=2, handler_config=FAST_HANDLER)
+    handler.connect()
+    assert "Version" in handler.send_command("show version")  # same prompt, but no drop
+    with pytest.raises(JumpedDeviceLostError):
+        handler.send_command("show inventory")
+
+
 def test_without_an_enable_password_enable_gets_the_jump_password():
     shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")}, prompt="CORE> ", enable_secret="fw-pass")
     session = _session(shell)
@@ -721,7 +776,7 @@ def test_inspection_runs_through_the_jump_host_end_to_end(tmp_path: Path, monkey
     monkeypatch.setattr(
         inspector_module,
         "JumpHostSession",
-        functools.partial(JumpHostSession, client_factory=lambda _device, _log: FakeClient(shell, connects)),
+        functools.partial(FastSession, client_factory=lambda _device, _log: FakeClient(shell, connects)),
     )
     monkeypatch.setattr(
         inspector_module,
@@ -732,6 +787,7 @@ def test_inspection_runs_through_the_jump_host_end_to_end(tmp_path: Path, monkey
     inspector = inspector_module.NetworkInspector(
         "r.xlsx", inspection_only=True, max_workers=4, max_retries=1, timeout=2
     )
+    inspector.reconnect_cooldown = 0  # the fake shell needs no pause between devices
     monkeypatch.setattr(inspector, "_test_tcping", lambda ip, *_: tcping_targets.append(ip) or True)
     monkeypatch.setattr(inspector, "_get_device_commands", lambda *_a, **_k: ["show version"])
     monkeypatch.setattr(
@@ -830,6 +886,7 @@ def _parallel_run(
     jump_password: str = "fw-pass",
     shell_kwargs: dict | None = None,
     device_kwargs: dict | None = None,
+    backup: bool = False,
 ):
     """Run five devices behind one firewall; every SSH sign-in gets its own shell."""
     monkeypatch.chdir(tmp_path)
@@ -843,7 +900,7 @@ def _parallel_run(
         return FakeClient(shell, connects)
 
     monkeypatch.setattr(
-        inspector_module, "JumpHostSession", functools.partial(JumpHostSession, client_factory=client)
+        inspector_module, "JumpHostSession", functools.partial(FastSession, client_factory=client)
     )
     monkeypatch.setattr(
         inspector_module,
@@ -851,9 +908,10 @@ def _parallel_run(
         functools.partial(JumpedDeviceHandler, handler_config=FAST_HANDLER),
     )
     inspector = inspector_module.NetworkInspector(
-        "r.xlsx", inspection_only=True, max_workers=8, max_retries=2, timeout=2,
+        "r.xlsx", inspection_only=not backup, max_workers=8, max_retries=2, timeout=2,
         jump_sessions_per_host=sessions,
     )
+    inspector.reconnect_cooldown = 0  # the fake shell needs no pause between devices
     monkeypatch.setattr(inspector, "_get_device_commands", lambda *_a, **_k: ["show version"])
     monkeypatch.setattr(
         inspector,
@@ -864,7 +922,7 @@ def _parallel_run(
         _device(ip, jump_username="fwadmin", jump_password=jump_password, **(device_kwargs or {}))
         for ip in switches
     ])
-    inspector.inspect_devices()
+    inspector.inspect_devices(backup_only=backup)
     return inspector, shells, connects
 
 
@@ -885,6 +943,23 @@ def test_several_jump_host_sessions_inspect_their_share_with_their_own_logs(tmp_
         assert f"10.0.0.{n} 접속 명령" in text and f"SW{n}>" in text
         others = {f"10.0.0.{m} 접속 명령" for m in range(5, 10) if m != n}
         assert not any(other in text for other in others)
+
+
+@pytest.mark.parametrize("backup", [False, True])
+def test_dropped_device_fails_and_leaves_no_backup(tmp_path: Path, monkeypatch, backup):
+    inspector, shells, _connects = _parallel_run(
+        tmp_path,
+        monkeypatch,
+        sessions=1,
+        backup=backup,
+        shell_kwargs={"drop_on": "show running-config" if backup else "show version"},
+    )
+    assert len(inspector.results) == 5
+    for result in inspector.results:
+        assert result["status"] == "error"
+        assert "점검 중 장비 세션이 끊어졌습니다" in result["error_message"]
+    assert all(command.startswith("ssh ") for shell in shells for command in shell.typed_on_jump)
+    assert not list(tmp_path.rglob("10.0.0.*_cisco_ios.txt"))
 
 
 def test_inspection_behind_a_switch_that_needs_enable_types_its_password_once_per_session(
@@ -1166,3 +1241,57 @@ def test_inventory_editor_opens_lists_that_already_have_jump_columns(qapp, tmp_p
         assert enable_delegate.displayText("secret", None) == "●●●●●●"
     finally:
         dialog.close()
+
+
+@pytest.mark.parametrize("answer", ["", "line of a long answer\r\n"])
+def test_stop_ends_a_running_command_behind_a_jump_host_and_types_nothing_more(answer):
+    class Busy(FakeFirewallShell):
+        def _line(self, line: str) -> None:
+            if line == "show tech":
+                self.out.append(line + "\r\n" + answer)
+                return
+            super()._line(line)
+
+    shell = Busy({"10.0.0.5": FakeSwitch("SW5")})
+    handler = JumpedDeviceHandler(_device(), _session(shell), timeout=1)
+    handler.connect()
+    typed = len(shell.sent)
+    stopped = [False]
+    handler.watch_cancel(lambda: stopped[0])
+    stopped[0] = True
+    handler.send_command("show tech")
+    handler.disconnect()
+
+    assert handler.interrupted
+    assert shell.closed
+    assert shell.sent[typed:] == ["show tech\n"]
+
+
+@pytest.mark.parametrize("custom", [None, ["copy running-config startup-config"]])
+def test_only_inspection_and_backup_cut_the_jump_session_on_stop(tmp_path, monkeypatch, custom):
+    monkeypatch.chdir(tmp_path)
+    stop = threading.Event()
+
+    class Slow(FakeFirewallShell):
+        def _line(self, line: str) -> None:
+            if line in {"show version", "copy running-config startup-config"}:
+                stop.set()
+                self.out.append(f"{line}\r\n[OK]\r\n" + self._switch_prompt("#"))
+                return
+            super()._line(line)
+
+    shell = Slow({"10.0.0.5": FakeSwitch("SW5")})
+    monkeypatch.setattr(
+        inspector_module, "JumpHostSession",
+        functools.partial(FastSession, client_factory=lambda _device, _log: FakeClient(shell, [])),
+    )
+    inspector = inspector_module.NetworkInspector("r.xlsx", inspection_only=True, timeout=2, cancel_event=stop)
+    monkeypatch.setattr(inspector, "_get_device_commands", lambda *_a, **_k: ["show version"])
+    inspector.load_devices([_device(jump_username="fwadmin", jump_password="fw-pass")])
+    if custom:
+        inspector.run_custom_commands({"10.0.0.5": custom})
+    else:
+        inspector.inspect_devices()
+
+    assert shell.closed
+    assert shell.sent[-1] == ("exit\n" if custom else "show version\n")

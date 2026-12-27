@@ -27,13 +27,20 @@
         "app/main_window.py",
         "README.md",
         "app/ui/home.py",
+        "app/ui/common/visuals.py",
+        "app/ui/common/ux.py",
+        "app/ui/common/table_items.py",
+        "app/ui/startup_loading.py",
         "app/ui/common/disclosure.py",
         "app/guides/*",
         "app/ui/common/theme.py",
         "netops_suite/ui/icons.py",
+        "netops_suite/ui/tokens.py",
+        "netops_suite/ui/actions.py",
         "assets/icons/lucide",
         "app/ui/common/result_focus.py",
-        "app/ui/common/required.py"
+        "app/ui/common/required.py",
+        "app/services/native_adapters.py"
       ],
       "keywords": [
         "빠른 시작",
@@ -112,7 +119,9 @@
       "source_paths": [
         "app/ui/tabs/interface_tab.py",
         "app/services/network_interface_service.py",
-        "app/models/profile_models.py"
+        "app/models/profile_models.py",
+        "app/services/native_adapters.py",
+        "app/models/network_models.py"
       ],
       "keywords": [
         "인터페이스",
@@ -184,7 +193,9 @@
       "route": "diagnostics.ping",
       "source_paths": [
         "app/ui/tabs/diagnostics/ping.py",
-        "app/services/ping_service.py"
+        "app/services/ping_service.py",
+        "app/ui/tabs/diagnostics/progress_feed.py",
+        "app/ui/common/tables.py"
       ],
       "keywords": [
         "Ping",
@@ -218,7 +229,9 @@
       "route": "diagnostics.tcp",
       "source_paths": [
         "app/ui/tabs/diagnostics/tcp.py",
-        "app/services/tcp_check_service.py"
+        "app/services/tcp_check_service.py",
+        "app/ui/tabs/diagnostics/progress_feed.py",
+        "app/ui/common/tables.py"
       ],
       "keywords": [
         "TCPing",
@@ -253,7 +266,8 @@
       "route": "diagnostics.dns",
       "source_paths": [
         "app/ui/tabs/diagnostics/dns.py",
-        "app/services/dns_service.py"
+        "app/services/dns_service.py",
+        "app/services/native_dns.py"
       ],
       "keywords": [
         "DNS",
@@ -450,7 +464,9 @@
         "app/ui/tabs/diagnostics/ftp.py",
         "app/ui/tabs/diagnostics/scp.py",
         "app/ui/tabs/diagnostics/tftp.py",
-        "app/ui/tabs/transfer_tab.py"
+        "app/ui/tabs/transfer_tab.py",
+        "app/utils/transfer_helpers.py",
+        "app/ui/dialogs/ftp_profile_dialog.py"
       ],
       "keywords": [
         "파일 전송",
@@ -901,7 +917,12 @@
         "netops_suite/modules/inspector/sample_inventory.py",
         "app/ui/dialogs/inventory_editor_dialog.py",
         "app/ui/dialogs/backup_diff_dialog.py",
-        "netops_suite/modules/inspector/backup_compare.py"
+        "netops_suite/modules/inspector/backup_compare.py",
+        "netops_suite/modules/inspector_runtime/core/file_handler.py",
+        "netops_suite/modules/inspector_runtime/core/i18n.py",
+        "netops_suite/modules/inspector_runtime/core/answer_wait.py",
+        "netops_suite/modules/inspector_runtime/core/netmiko_commands.py",
+        "netops_suite/modules/inspector_runtime/core/connection_choice.py"
       ],
       "keywords": [
         "장비 점검",

@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
+from core.netmiko_commands import BACKUP_READ_TIMEOUT, PromptedCommands
 from core.ssh_compat import compatible_connect_handler as ConnectHandler
-from netmiko.base_connection import BaseConnection
 
 from vendors.base import CustomDeviceHandler, register_handler
+
+if TYPE_CHECKING:
+    from netmiko.base_connection import BaseConnection
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +137,7 @@ class ArubaOsSSHHandler(CustomDeviceHandler):
     def __init__(self, device, timeout: int = 30, session_log_file: Optional[str] = None):
         super().__init__(device, timeout, session_log_file)
         self.conn: Optional[BaseConnection] = None
+        self.commands: Optional[PromptedCommands] = None
 
     def _build_params(self) -> dict:
         enable_password = self.device.get("enable_password") or self.device.get("password")
@@ -167,15 +171,19 @@ class ArubaOsSSHHandler(CustomDeviceHandler):
         if not self.conn:
             raise ConnectionError("Netmiko 연결이 초기화되지 않았습니다.")
         self.conn.enable()
-        output = self.conn.send_command_timing("no page")
+        self.commands = PromptedCommands(self.conn, None if self.typed_by_user else self._answers.cancelled)
+        output = self.commands.apply("no page")
         self.log_output("no page 명령어 후", output)
 
     def send_command(self, command: str, timeout: Optional[int] = None) -> str:
         if not self.conn:
             raise ConnectionError("Netmiko 연결이 초기화되지 않았습니다.")
-        read_timeout = int(timeout or 30)
+        # The engine only passes a time for the backup, which can take long.
+        read_timeout = max(int(timeout), BACKUP_READ_TIMEOUT) if timeout else 30
         self.log_output(f"명령어 실행: {command}", "")
-        output = self.conn.send_command(command, read_timeout=read_timeout, strip_command=True, strip_prompt=True)
+        if self.commands is None:
+            self.commands = PromptedCommands(self.conn, None if self.typed_by_user else self._answers.cancelled)
+        output = self.commands.run(command, read_timeout=read_timeout, strip_command=True, strip_prompt=True)
         self.log_output("정리된 명령어 결과", output)
         return output.strip()
 
@@ -183,3 +191,4 @@ class ArubaOsSSHHandler(CustomDeviceHandler):
         if self.conn:
             self.conn.disconnect()
         self.conn = None
+        self.commands = None

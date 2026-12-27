@@ -1,0 +1,21 @@
+title: 테스트가 사용자가 작업하던 파일을 건드리지 않는다
+layer: 테스트
+happened: >
+  2026-12-27: 폴더에서 바로 실행해 쓰는 PC에서 테스트를 돌리면 '설정 명령 만들기' 화면이 마지막 파일을 잊어버리고,
+  최근 파일 목록에는 검사용 파일이 끼었다.
+start:
+  - write:
+      file: data/config_builder/.desktop_state.json
+      text: |
+        {"last_file": "C:/work/my-switches.xlsx"}
+checks:
+  - what: 창을 여는 테스트를 돌린 뒤에도 마지막 파일 기록이 그대로다
+    seconds: 120
+    python: |
+      import subprocess, sys
+      state = repo / "data/config_builder/.desktop_state.json"
+      before = state.read_bytes()
+      files = ["tests/test_task_workspaces.py", "tests/test_guide_context_coverage.py"]
+      done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *files], capture_output=True, text=True, encoding="utf-8")
+      assert " passed" in done.stdout, done.stdout[-300:]
+      raise SystemExit(0 if state.read_bytes() == before else "the file of the user was overwritten")

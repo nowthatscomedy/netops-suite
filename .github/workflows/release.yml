@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag name (example: v1.7.2)"
-        required: true
-        default: "v1.7.2"
+        description: "Release tag; empty = the version in app/version.py"
+        required: false
+        default: ""
       release_name:
         description: "Optional release title"
         required: false
@@ -51,30 +51,20 @@ jobs:
         id: meta
         shell: powershell
         env:
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG_NAME: ${{ inputs.tag_name }}
           INPUT_RELEASE_NAME: ${{ inputs.release_name }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          if ($env:EVENT_NAME -eq "workflow_dispatch") {
-            $tagName = $env:INPUT_TAG_NAME.Trim()
-            $releaseName = $env:INPUT_RELEASE_NAME.Trim()
-            $version = $tagName.TrimStart("v")
-            $isPrerelease = $env:INPUT_PRERELEASE -eq "true"
-          }
-          else {
+          $tagName = "$($env:INPUT_TAG_NAME)".Trim()
+          $releaseName = "$($env:INPUT_RELEASE_NAME)".Trim()
+          $isPrerelease = $env:INPUT_PRERELEASE -eq "true"
+
+          if ([string]::IsNullOrWhiteSpace($tagName)) {
             $versionFile = Get-Content -Path "app/version.py" -Raw
             if ($versionFile -notmatch '__version__\s*=\s*"([^"]+)"') {
               throw "Could not find __version__ in app/version.py"
             }
-            $version = $Matches[1].Trim()
-            $tagName = "v$version"
-            $releaseName = ""
-            $isPrerelease = $version -match "-"
-          }
-
-          if ([string]::IsNullOrWhiteSpace($tagName)) {
-            throw "A tag name is required."
+            $tagName = "v$($Matches[1].Trim())"
           }
 
           if ($tagName -notmatch '^v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$') {

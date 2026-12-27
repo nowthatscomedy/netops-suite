@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
+
+import pytest
 
 from app.utils import process_utils
 
@@ -38,6 +41,7 @@ def _install_fake_system_directory(monkeypatch, value: str, result: int | None =
     )
 
 
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows paths")
 def test_terminate_process_tree_uses_system_directory_api_and_fixed_argv(
     monkeypatch, tmp_path: Path
 ) -> None:

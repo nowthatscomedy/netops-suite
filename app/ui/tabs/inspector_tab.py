@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import ipaddress
 import os
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from threading import Event
 
-import pandas as pd
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtGui import QColor, QIcon, QIntValidator
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -50,6 +51,8 @@ from app.ui.common.required import mark_missing, required_label
 from app.ui.dialogs.backup_diff_dialog import BackupDiffDialog
 from app.ui.dialogs.inspector_profile_dialog import InspectorProfileDialog
 from app.ui.dialogs.inventory_editor_dialog import InventoryEditorDialog
+from app.ui.common.theme import measure_when_styled
+from app.ui.common.visuals import StatusPillDelegate
 from app.ui.common.disclosure import (
     CollapsibleSection,
     add_page_header_action,
@@ -62,23 +65,19 @@ from netops_suite.modules.inspector import (
     InspectorRunResult,
     InspectorService,
 )
-from netops_suite.modules.inspector.backup_compare import (
-    BackupComparison,
-    backup_file_for_result,
-    compare_backup_file,
-)
+from netops_suite.modules.inspector.backup_compare import BackupComparison
 from netops_suite.modules.inspector.service import DeviceCommandValidationSummary
 from netops_suite.modules.inspector.sample_inventory import (
     SAMPLE_BASE_COLUMNS,
     build_sample_inventory_rows,
     sample_connection_type,
 )
+from netops_suite.ui import tokens
 from netops_suite.ui.numeric_inputs import NoWheelSpinBox
 from netops_suite.ui.selection_inputs import NoWheelComboBox
-from netops_suite.ui.icons import icon
 
 
-from netops_suite.ui.actions import ActionKind, make_action_button
+from netops_suite.ui.actions import ActionKind, button_icon, make_action_button
 
 
 _CONFIRM_PREVIEW_LIMIT = 8
@@ -93,17 +92,22 @@ MODE_CHOICES: tuple[tuple[str, str, str], ...] = (
 )
 MODE_LABELS = {key: label for key, label, _description in MODE_CHOICES}
 
-_MODE_BUTTON_STYLE = """
+_MODE_BUTTON_STYLE = tokens.fill("""
 QPushButton#inspectorModeButton {
-    background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1;
-    border-radius: 6px; padding: 6px 14px; font-weight: 600;
+    background: @surface@; color: @text@; border: 1px solid @control_line@;
+    border-radius: @radius@; padding: 0 14px; min-height: 30px;
 }
-QPushButton#inspectorModeButton:hover { background: #f1f5f9; }
-QPushButton#inspectorModeButton:checked {
-    background: #e7effc; color: #1d4ed8; border: 1px solid #2563eb;
-}
-QPushButton#inspectorModeButton:disabled { color: #94a3b8; }
-"""
+QPushButton#inspectorModeButton:hover { background: @subtle@; }
+QPushButton#inspectorModeButton:checked { background: @selected@; color: @accent_hover@; border: 1px solid @accent@; font-weight: 600; }
+QPushButton#inspectorModeButton:focus { border: 2px solid @accent@; padding: 0 13px; }
+QPushButton#inspectorModeButton:disabled { color: @disabled@; }
+""")
+
+
+def _load_excel_reader() -> None:
+    """Import what the first check of a device list needs."""
+    import openpyxl  # noqa: F401
+    import pandas  # noqa: F401
 
 
 class InspectorTab(QWidget):
@@ -137,6 +141,7 @@ class InspectorTab(QWidget):
         self._device_commands: dict[str, list[str]] = {}
         self._device_commands_source = ""
         self._missing_profile: tuple[str, str] | None = None
+        self._excel_reader_requested = False
         self._build_ui()
         self._load_supported_profiles()
 
@@ -150,6 +155,10 @@ class InspectorTab(QWidget):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().showEvent(event)
+        if not self._excel_reader_requested:
+            self._excel_reader_requested = True
+            # In the background: the first check would hold the window for it.
+            QThreadPool.globalInstance().start(_load_excel_reader)
         if not self._inspector_running and not self._shutting_down:
             self._load_supported_profiles()
 
@@ -157,10 +166,10 @@ class InspectorTab(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
-        page_header = make_page_header("장비 점검·백업", "장비 목록을 준비하고 검증한 뒤 실행하세요.")
+        page_header = make_page_header("장비 점검·백업", page="inspector")
         self.profile_editor_button = make_action_button(
             "점검 프로파일 만들기·관리",
-            ActionKind.PRIMARY,
+            ActionKind.SECONDARY,
             tooltip=(
                 "점검 프로파일은 장비에 실행할 명령과 출력에서 결과 Excel에 넣을 값을 정합니다. "
                 "설정 명령 만들기의 '설정 프로파일'과는 다릅니다."
@@ -168,7 +177,7 @@ class InspectorTab(QWidget):
             object_name="inspectorProfileEditorButton",
         )
         self.profile_editor_button.clicked.connect(lambda: self._open_profile_editor())
-        self.profile_editor_button.setIcon(icon("server-cog", "#ffffff"))
+        self.profile_editor_button.setIcon(button_icon("server-cog"))
         add_page_header_action(page_header, self.profile_editor_button)
         layout.addWidget(page_header)
         self.inspector_splitter = QSplitter(Qt.Vertical)
@@ -177,6 +186,7 @@ class InspectorTab(QWidget):
         top_panel = QWidget()
         top_panel.setObjectName("inspectorTopPanel")
         top_layout = QVBoxLayout(top_panel)
+        top_layout.setSpacing(8)
         top_layout.setContentsMargins(0, 0, 0, 0)
 
         self.profile_section = CollapsibleSection("지원 장비 목록")
@@ -219,6 +229,7 @@ class InspectorTab(QWidget):
         inventory_group.setObjectName("inspectorInventoryGroup")
         inventory_layout = QVBoxLayout(inventory_group)
         self.inventory_path_edit = QLineEdit()
+        self.inventory_path_edit.setPlaceholderText("예: C:\\Temp\\device_list.xlsx")
         self.inventory_path_edit.textChanged.connect(self._handle_inventory_changed)
         inventory_row = QHBoxLayout()
         # The label sits above the row so the path lines up with the controls below.
@@ -351,7 +362,7 @@ class InspectorTab(QWidget):
         # password has no example, so it shows only the second part.
         self.jump_host_edit = QLineEdit()
         self.jump_host_edit.setObjectName("inspectorJumpHostEdit")
-        self.jump_host_edit.setPlaceholderText("예: 192.0.2.1 (비우면 Excel 값)")
+        self.jump_host_edit.setPlaceholderText("예: 192.168.0.1 (비우면 Excel 값)")
         self.jump_host_edit.setToolTip(
             "모든 장비가 거쳐 갈 경유 장비 IP입니다. 넣으면 jump_host 칸이 빈 장비는 모두 이 장비를 거쳐 접속하고, "
             "경유 장비 자신의 행은 바로 접속합니다. 바로 접속할 장비가 섞여 있으면 비워 두고 Excel의 jump_host 칸을 쓰세요."
@@ -464,8 +475,11 @@ class InspectorTab(QWidget):
         self.mode_description_label = QLabel(MODE_CHOICES[0][2])
         self.mode_description_label.setObjectName("inspectorModeDescription")
         self.mode_description_label.setWordWrap(True)
-        self.mode_description_label.setStyleSheet("color:#475569; padding-left:6px;")
+        self.mode_description_label.setStyleSheet(f"color:{tokens.MUTED}; padding-left:6px;")
         mode_row.addWidget(self.mode_description_label, 1)
+        # Two lines of text. Without it the form reserves one line and the
+        # section below the wrapped text is cut off.
+        self.mode_selector.setFixedHeight(38)
         self.mode_buttons["inspection"].setChecked(True)
         self.mode_button_group.idClicked.connect(self.mode_combo.setCurrentIndex)
         self.mode_combo.currentIndexChanged.connect(self._handle_mode_changed)
@@ -505,7 +519,7 @@ class InspectorTab(QWidget):
         self.command_text_edit.setObjectName("inspectorCustomCommandEditor")
         self.command_text_edit.setAccessibleName("실행할 명령")
         self.command_text_edit.setPlaceholderText(
-            "한 줄에 명령 하나씩 입력합니다.\n"
+            "예:\n"
             "show version\n"
             "show interface {{ interface }}"
         )
@@ -619,6 +633,7 @@ class InspectorTab(QWidget):
         )
         execution_options.addRow("경유 장비당 동시 접속", self.jump_sessions_spin)
         self.output_name_edit = QLineEdit("inspection_results.xlsx")
+        self.output_name_edit.setPlaceholderText("예: inspection_results.xlsx")
         execution_options.addRow("결과 파일명", self.output_name_edit)
         for option in (
             self.max_workers_spin,
@@ -638,14 +653,14 @@ class InspectorTab(QWidget):
         guide_steps_layout = QGridLayout(self.inventory_guide_steps)
         guide_steps_layout.setContentsMargins(0, 0, 0, 0)
         for column, (title, description) in enumerate((
-            ("1  샘플 생성", "장비 종류를 고르고 샘플 생성을 누릅니다."),
-            ("2  장비 정보 입력", "한 행에 한 장비를 적고 저장합니다."),
-            ("3  파일 선택 · 검증", "저장한 Excel을 선택하고 먼저 검증합니다."),
+            ("1. 샘플 생성", "장비 종류를 고르고 샘플 생성을 누릅니다."),
+            ("2. 장비 정보 입력", "한 행에 한 장비를 적고 저장합니다."),
+            ("3. 파일 선택과 검증", "저장한 Excel을 선택하고 먼저 검증합니다."),
         )):
             step = QWidget()
             step.setObjectName("inspectorInventoryGuideCard")
             step_layout = QVBoxLayout(step)
-            step_layout.setContentsMargins(10, 8, 10, 8)
+            step_layout.setContentsMargins(0, 0, 12, 4)
             title_label = QLabel(title)
             title_label.setObjectName("inventoryGuideStepTitle")
             description_label = QLabel(description)
@@ -675,11 +690,7 @@ class InspectorTab(QWidget):
         )):
             for column, value in enumerate(values):
                 self.inventory_example_table.setItem(row, column, make_table_item(value))
-        self.inventory_example_table.resizeRowsToContents()
-        self.inventory_example_table.setFixedHeight(
-            self.inventory_example_table.horizontalHeader().height()
-            + sum(self.inventory_example_table.rowHeight(row) for row in range(6)) + 4
-        )
+        measure_when_styled(self._fit_inventory_example)
         self.inventory_format_section.content_layout.addWidget(self.inventory_example_table)
         optional_columns = QLabel(
             "선택 열: username · enable_password · model (모델 전용 프로파일)\n"
@@ -696,31 +707,13 @@ class InspectorTab(QWidget):
         self.supporting_tools_group.setObjectName("inspectorSupportingTools")
         self.supporting_tools_group.setAccessibleName("보조 도구")
         supporting_layout = QVBoxLayout(self.supporting_tools_group)
-        supporting_layout.setContentsMargins(12, 10, 12, 12)
-        supporting_layout.setSpacing(6)
+        supporting_layout.setContentsMargins(13, 12, 13, 8)
+        supporting_layout.setSpacing(2)
         self.supporting_tools_title = QLabel("보조 도구")
         self.supporting_tools_title.setObjectName("inspectorSupportingTitle")
         supporting_layout.addWidget(self.supporting_tools_title)
-        for section, icon_name in (
-            (self.inventory_format_section, "book-open"),
-            (self.execution_options_section, "settings-2"),
-            (self.profile_section, "server"),
-        ):
-            header = QWidget()
-            header.setObjectName("inspectorSupportingHeader")
-            header_layout = QHBoxLayout(header)
-            header_layout.setContentsMargins(0, 0, 0, 0)
-            header_layout.setSpacing(8)
-            category_icon = QLabel()
-            category_icon.setObjectName("inspectorSupportingIcon")
-            category_icon.setFixedSize(20, 20)
-            category_icon.setPixmap(icon(icon_name, "#64748b", 20).pixmap(20, 20))
-            category_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            header_layout.addWidget(category_icon)
-            section.layout().removeWidget(section.toggle_button)
-            header_layout.addWidget(section.toggle_button, 1)
-            section.layout().insertWidget(0, header)
-            section.content_layout.setContentsMargins(28, 6, 0, 4)
+        for section in (self.inventory_format_section, self.execution_options_section, self.profile_section):
+            section.content_layout.setContentsMargins(20, 4, 0, 8)
             supporting_layout.addWidget(section)
         self.validation_status_label = make_inline_status(
             "info", "대상 장비 목록을 선택한 뒤 먼저 검증을 권장합니다."
@@ -728,7 +721,7 @@ class InspectorTab(QWidget):
         validation_layout.addWidget(self.validation_status_label)
         self.create_missing_profile_button = make_action_button(
             "이 장비용 점검 프로파일 만들기",
-            ActionKind.PRIMARY,
+            ActionKind.SECONDARY,
             tooltip="목록에 있는데 프로파일이 없는 장비 종류로 점검 프로파일 만들기를 엽니다.",
             object_name="inspectorCreateMissingProfileButton",
         )
@@ -742,7 +735,7 @@ class InspectorTab(QWidget):
         action_row = QHBoxLayout()
         self.validate_button = make_action_button(
             "먼저 검증",
-            ActionKind.PRIMARY,
+            ActionKind.SECONDARY,
             tooltip="선택한 Excel의 필수 컬럼과 지원 제조사(vendor)/OS 값을 확인합니다.",
         )
         self.validate_button.clicked.connect(self._validate_inventory)
@@ -772,7 +765,7 @@ class InspectorTab(QWidget):
         action_row.addStretch(1)
         validation_layout.addLayout(action_row)
         top_layout.addWidget(validation_group)
-        top_layout.addSpacing(12)
+        top_layout.addSpacing(4)
         top_layout.addWidget(self.supporting_tools_group)
         top_layout.addStretch(1)
 
@@ -850,6 +843,7 @@ class InspectorTab(QWidget):
         for column in range(3):
             result_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         result_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.result_table.setItemDelegateForColumn(2, StatusPillDelegate(self.result_table))
         self.result_table.setMinimumHeight(120)
         self.result_table.itemSelectionChanged.connect(self._update_backup_diff_button)
         self.result_table.cellDoubleClicked.connect(
@@ -874,21 +868,6 @@ class InspectorTab(QWidget):
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         self.top_scroll.viewport().setObjectName("inspectorTopScrollViewport")
-        self.top_scroll.setStyleSheet(
-            """
-            QScrollArea#inspectorTopScrollArea,
-            QWidget#inspectorTopScrollViewport,
-            QWidget#inspectorTopPanel {
-                background: #f3f6fb;
-            }
-            QGroupBox#inspectorProfileGroup,
-            QGroupBox#inspectorInventoryGroup,
-            QGroupBox#inspectorExecutionGroup,
-            QGroupBox#inspectorValidationGroup {
-                background: #ffffff;
-            }
-            """
-        )
         self.top_scroll.setWidget(top_panel)
         self.inspector_splitter.addWidget(self.top_scroll)
         self.inspector_splitter.addWidget(result_group)
@@ -1017,7 +996,7 @@ class InspectorTab(QWidget):
         self.device_commands_panel.setVisible(device)
         self.device_commands_row_label.setVisible(device)
         if enabled:
-            self.command_path_edit.setPlaceholderText("명령 파일을 선택하세요")
+            self.command_path_edit.setPlaceholderText("예: C:\\Temp\\commands.txt")
         else:
             self.command_path_edit.setPlaceholderText("명령 일괄 입력에서만 필요합니다")
         if custom_mode:
@@ -1314,6 +1293,8 @@ class InspectorTab(QWidget):
                 else Path(f"{target}.xlsx")
             )
         rows = self.build_sample_inventory_rows()
+        import pandas as pd  # loaded on first use: it takes a noticeable part of the start
+
         df = pd.DataFrame(rows)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1351,6 +1332,14 @@ class InspectorTab(QWidget):
         self.validate_button.setFocus()
         return target
 
+    def _fit_inventory_example(self) -> None:
+        table = self.inventory_example_table
+        table.resizeRowsToContents()
+        table.setFixedHeight(
+            table.horizontalHeader().height()
+            + sum(table.rowHeight(row) for row in range(table.rowCount())) + 4
+        )
+
     def _load_supported_profiles(self) -> None:
         try:
             profiles = self.service.supported_profile_definitions()
@@ -1384,7 +1373,7 @@ class InspectorTab(QWidget):
             ]
             for column, value in enumerate(values):
                 self.supported_table.setItem(row, column, make_table_item(str(value)))
-        self.supported_table.resizeColumnsToContents()
+        measure_when_styled(self.supported_table.resizeColumnsToContents)
         self._load_sample_profile_choices(profiles)
 
     def _load_sample_profile_choices(self, profiles: list[dict]) -> None:
@@ -1904,7 +1893,7 @@ class InspectorTab(QWidget):
         rerun = result.devices_run
         if rerun is not None and rerun < total:
             summary = f"다시 실행한 {rerun}대의 결과를 원래 결과 Excel에 합쳤습니다. " + summary
-        self._backup_comparisons = self._compare_backups(result, rows)
+        self._backup_comparisons = dict(result.backup_comparisons)
         changed = [c for c in self._backup_comparisons.values() if c.status == "changed"]
         if self._backup_comparisons:
             same = sum(1 for c in self._backup_comparisons.values() if c.status == "same")
@@ -1946,27 +1935,6 @@ class InspectorTab(QWidget):
     def _is_failed_result(row: dict) -> bool:
         return str(row.get("status", "")).strip().lower() == "error"
 
-    def _compare_backups(
-        self, result: InspectorRunResult, rows: list[dict]
-    ) -> dict[str, BackupComparison]:
-        if result.mode not in {"backup", "inspection_backup"} or not result.backup_dir:
-            return {}
-        backup_dir = Path(result.backup_dir)
-        comparisons: dict[str, BackupComparison] = {}
-        for row in rows:
-            if self._is_failed_result(row):
-                continue
-            try:
-                path = backup_file_for_result(
-                    row, backup_dir, getattr(self.service, "work_dir", None)
-                )
-                comparisons[str(row.get("ip", ""))] = compare_backup_file(path)
-            except OSError as exc:
-                self._append_result_log(
-                    f"[warning] 백업 비교 실패 {row.get('ip', '')}: {exc}"
-                )
-        return comparisons
-
     def _clear_result_table(self) -> None:
         self._result_rows = []
         self._backup_comparisons = {}
@@ -2004,7 +1972,7 @@ class InspectorTab(QWidget):
                 item = make_table_item(value)
                 if column == 2:
                     item.setForeground(
-                        QColor("#b42318") if failed else QColor("#15803d")
+                        QColor(tokens.ERROR) if failed else QColor(tokens.OK)
                     )
                 self.result_table.setItem(table_row, column, item)
         self.result_table.setVisible(bool(self._result_rows))
@@ -2224,6 +2192,24 @@ class InspectorTab(QWidget):
         if self._missing_profile is not None:
             self._open_profile_editor(initial_device=self._missing_profile)
 
+    def _connection_check(self) -> Callable[[dict[str, str]], object | None]:
+        """Tells the list editor which rows cannot be reached with their connection type."""
+        # Typed in this screen for every row that does not name one itself.
+        jump_host = (self._jump_defaults() or {}).get("jump_host", "")
+
+        @lru_cache(maxsize=None)  # many rows of few kinds, asked again after every change
+        def problem_of(vendor: str, os_name: str, model: str, connection_type: str) -> object | None:
+            return self.service.connection_problem(
+                {"vendor": vendor, "os": os_name, "model": model, "connection_type": connection_type}
+            )
+
+        def problem(row: dict[str, str]) -> object | None:
+            if row.get("jump_host") or (jump_host and row.get("ip") != jump_host):
+                return None
+            return problem_of(*(row.get(key, "") for key in ("vendor", "os", "model", "connection_type")))
+
+        return problem
+
     def _open_inventory_editor(self) -> None:
         if self._inspector_running or self._shutting_down:
             return
@@ -2266,6 +2252,7 @@ class InspectorTab(QWidget):
             default_connection=connection,
             save_dir=self.exports_dir,
             source_path=source_path,
+            connection_problem=self._connection_check(),
         )
         if dialog.exec() and dialog.saved_path is not None:
             saved = str(dialog.saved_path)

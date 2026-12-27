@@ -190,6 +190,7 @@ class AxgateHandler(CustomDeviceHandler):
             self.tn, self.device.get('username', ''), self.device.get('password', ''), self.timeout
         )
         self.log_output("로그인 후 출력", output)
+        self._answers.note(output)
         
         return True
     
@@ -211,9 +212,9 @@ class AxgateHandler(CustomDeviceHandler):
         
         self.log_output(f"명령어 실행: {command}", "")
         
-        self.tn.write(command.encode('utf-8') + b"\n")
-        time.sleep(timeout)  # 명령어 실행 결과 기다림
-        output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+        self._type(command)
+        self._pause(timeout)  # 명령어 실행 결과 기다림 (답이 끝나면 바로 진행)
+        output = self._read_pages(self._answers.read())
         
         # 문자 제거 추가
         output = output.replace('\r', '')
@@ -258,7 +259,7 @@ class AxgateSSHHandler(CustomDeviceHandler):
             
             # 일단 username/password를 connect에 전달 시도
             self.ssh.connect(
-                self.device['ip'],
+                hostname=self.device['ip'],
                 port=int(self.device['port']),
                 username=self.device['username'],
                 password=self.device['password'],
@@ -272,7 +273,7 @@ class AxgateSSHHandler(CustomDeviceHandler):
             self.channel = self.ssh.invoke_shell(width=200, height=1000) # 터미널 크기 지정
             self.channel.settimeout(self.timeout) # 채널 타임아웃 설정
             
-            time.sleep(1.5) # 셸이 안정화되고 초기 프롬프트가 로드될 시간을 조금 더 줍니다.
+            self._pause(1.5) # 셸이 안정화되고 초기 프롬프트가 로드될 시간을 조금 더 줍니다.
             
             output = self._read_channel()
             self.log_output("SSH invoke_shell 후 초기 출력", output)
@@ -283,8 +284,8 @@ class AxgateSSHHandler(CustomDeviceHandler):
             # 현재 connect()에 username/password를 모두 제공하므로, 이 프롬프트가 나타난다면 예외적인 상황입니다.
             if "Username:" in output:
                 self.logger.debug("Username 프롬프트 감지됨. 사용자 이름 전송.")
-                self.channel.send(self.device['username'] + "\n")
-                time.sleep(1) # 사용자 이름 전송 후 응답 대기
+                self._type(self.device['username'], secret=True)
+                self._pause(1) # 사용자 이름 전송 후 응답 대기
                 current_output = self._read_channel() # 사용자 이름 전송 후 추가 출력 읽기
                 self.log_output("Username 전송 후 출력", current_output)
                 output += current_output # 이전 출력과 합침
@@ -293,19 +294,19 @@ class AxgateSSHHandler(CustomDeviceHandler):
             # connect()에서 password 인증이 실패했거나, Username 입력 후 Password를 요구하는 경우
             if "Password:" in output: 
                 self.logger.debug("Password 프롬프트 감지됨. 비밀번호 전송.")
-                self.channel.send(self.device['password'] + "\n")
+                self._type(self.device['password'], secret=True)
                 # 비밀번호 입력 후 로그인 성공 메시지 등을 넘기기 위해 엔터 3번 입력
                 self.log_output("Password 전송 완료. 엔터 3회 입력 시작", "")
                 for i in range(3):
-                    self.channel.send("\n")
-                    time.sleep(0.2) # 각 엔터 후 짧은 대기
+                    self._type("")
+                    self._pause(0.2) # 각 엔터 후 짧은 대기
                     current_output_after_enter = self._read_channel()
                     self.log_output(f"엔터 {i+1}회 입력 후 출력", current_output_after_enter)
                     output += current_output_after_enter # 모든 출력을 누적
             
             # 최종 프롬프트 확인으로 로그인 성공 판단
             # 모든 출력을 다시 한번 읽어 최종 상태 확인
-            time.sleep(0.5) # 최종 읽기 전 짧은 대기
+            self._pause(0.5) # 최종 읽기 전 짧은 대기
             output += self._read_channel()
             self.log_output("최종 프롬프트 확인 직전 누적 출력", output)
 
@@ -351,42 +352,13 @@ class AxgateSSHHandler(CustomDeviceHandler):
     
     def _read_channel(self):
         """SSH 채널에서 데이터 읽기"""
-        output = ""
         if self.channel is None:
-            return output
+            return ""
         
         try:
-            while self.channel.recv_ready():
-                output += self.channel.recv(65535).decode('utf-8', errors='ignore')
+            return self._answers.read(gap=0)
         except Exception:
-            pass
-        
-        return output
-    
-    def _read_until_pattern(self, patterns, timeout=20):
-        """특정 패턴이 나올 때까지 출력 읽기"""
-        if self.channel is None:
-            return "", -1
-        
-        output = ""
-        pattern_index = -1
-        
-        end_time = time.time() + timeout
-        while time.time() < end_time:
-            # 채널에서 데이터를 읽을 수 있는지 확인
-            if self.channel.recv_ready():
-                chunk = self.channel.recv(65535).decode('utf-8', errors='ignore')
-                output += chunk
-                
-                # 패턴 확인
-                for i, pattern in enumerate(patterns):
-                    if re.search(pattern, output):
-                        pattern_index = i
-                        return output, pattern_index
-            
-            time.sleep(0.1)  # CPU 사용량 줄이기 위한 짧은 대기
-        
-        return output, pattern_index
+            return self._answers.unread()
     
     def enable(self):
         """특권 모드 진입 - Axgate는 이미 특권 모드로 로그인됨"""
@@ -412,11 +384,18 @@ class AxgateSSHHandler(CustomDeviceHandler):
         self._read_channel() # 기존 output 변수 사용하지 않도록 수정
         
         # 명령어 전송
-        self.channel.send(command + "\n")
-        time.sleep(1)  # 명령어 전송 후 잠시 대기
-        
-        # 결과 수집 (타임아웃 2배로 설정)
-        raw_output, _ = self._read_until_pattern([r"[>#]"], timeout=timeout*2)
+        self._type(command)
+        finished = self._pause(1)  # 답이 끝나면 바로 진행
+
+        # 결과 수집: 마지막 줄이 프롬프트가 될 때까지 (타임아웃 2배로 설정)
+        raw_output = self._read_pages(self._read_channel())
+        end_time = time.time() + timeout*2
+        while not finished and time.time() < end_time and not self._answers.cancelled():
+            last_line = raw_output.strip().splitlines()[-1] if raw_output.strip() else ""
+            if re.search(r"[>#]$", last_line) and command not in last_line:
+                break
+            finished = self._pause(0.5)
+            raw_output = self._read_pages(raw_output + self._read_channel())
         
         # 문자 제거 추가
         cleaned_output = raw_output.replace('\r', '')
@@ -440,7 +419,7 @@ class AxgateSSHHandler(CustomDeviceHandler):
         if self.channel:
             try:
                 self.channel.send("exit\n")
-                time.sleep(1)
+                self._wait_closed(1)
                 self.channel.close()
             except Exception:
                 pass

@@ -1,0 +1,17 @@
+title: 윈도우 글꼴에서 잘리는 글자를 게시 전에 찾는다
+layer: 도구
+happened: >
+  2026-12-21: 윈도우 글꼴이 약 1.33배 넓어 점검 화면 옵션 줄이 창 밖으로 밀렸고, 게시 도중 테스트 두 개가 실패했다(게시 2번 실패, 14분).
+  12-25: 장비 목록 표의 좁은 칸이 "Telnet"을 "Teln"으로 잘랐는데 화면 검사는 통과했다.
+start:
+  - replace:
+      file: app/ui/dialogs/inventory_editor_dialog.py
+      old: '("connection_type", 115)'
+      new: '("connection_type", 90)'
+checks:
+  - what: 넓은 글자로 돌리면 잘린 글자를 찾아 이름을 말한다
+    seconds: 100
+    python: |
+      import subprocess, sys
+      done = subprocess.run([sys.executable, "scripts/run_offscreen_qa.py", "--wide-letters", "--scenario", "inspector_inventory_editor_1024", "--output", str(place / "wide")], capture_output=True, text=True, encoding="utf-8")
+      raise SystemExit(0 if done.returncode and "elnet" in done.stdout else (done.stdout + done.stderr)[-200:])

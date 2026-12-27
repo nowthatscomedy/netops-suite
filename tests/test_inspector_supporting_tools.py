@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtCore import QPoint, QRect, QThreadPool, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMainWindow, QWidget
 
 from app.ui.common.theme import apply_app_theme
 from app.ui.tabs.inspector_tab import InspectorTab
@@ -108,9 +108,6 @@ def test_supporting_tools_stay_grouped_and_separate_from_validation(qapp, inspec
     assert tab.validation_group.isAncestorOf(tab.run_button)
     for button in (tab.validate_button, tab.run_button):
         assert tab.top_scroll.viewport().rect().contains(_rect_in(button, tab.top_scroll.viewport()))
-    icons = tools.findChildren(QLabel, "inspectorSupportingIcon")
-    assert len(icons) == 3
-    assert all(not label.pixmap().isNull() for label in icons)
 
     for _ in range(3):
         for section in sections:
@@ -142,6 +139,7 @@ def test_supporting_tools_preserve_inputs_and_report_changed_options(qapp, inspe
     tab.inventory_path_edit.setText("approved-devices.xlsx")
     tab.inventory_password_check.setChecked(True)
     tab.inventory_password_edit.setText("session-only")
+    _settle(qapp)  # the password row has just been added above the sections
     _click_section(qapp, tab, tab.execution_options_section)
     tab.max_workers_spin.setValue(7)
     tab.timeout_spin.setValue(25)

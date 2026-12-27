@@ -1,0 +1,23 @@
+title: 같은 코드로 찍은 설명서 그림은 언제나 똑같다
+layer: 도구
+happened: >
+  2026-12-25: 그림 3장이 찍을 때마다 달랐다(시계, 임시 폴더 이름, 저장 버튼 상태). "우연"으로 넘겼다가 같은 날 두 번 더 조사했다.
+checks:
+  - what: 두 번 찍은 그림 15장이 픽셀까지 같다
+    seconds: 400
+    python: |
+      import subprocess, sys, time
+      from PIL import Image, ImageChops
+      folders = []
+      for run in ("a", "b"):
+          folder = place / f"pictures-{run}"
+          subprocess.run([sys.executable, "scripts/run_offscreen_qa.py", "--config", "qa/offscreen/guide_scenarios.json", "--output", str(place / f"report-{run}"), "--guide-assets-output", str(folder)], check=True, capture_output=True)
+          folders.append(folder)
+          if run == "a":
+              time.sleep(61 - time.time() % 60)  # the clock on the status bar must show another minute
+      different = []
+      for first in sorted(folders[0].glob("*.png")):
+          one, two = Image.open(first).convert("RGB"), Image.open(folders[1] / first.name).convert("RGB")
+          if one.size != two.size or ImageChops.difference(one, two).getbbox():
+              different.append(first.name)
+      raise SystemExit("different: " + ", ".join(different) if different else 0)

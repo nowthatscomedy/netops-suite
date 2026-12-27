@@ -1,0 +1,37 @@
+title: 한 화면만 고치지 않고 말한 범위 전체를 고친다 (빈 칸 예시 문구)
+layer: 지침
+happened: >
+  2026-12-22: "칸이 비어있을때 예시 내용을 일관성있게 수정해줘"라는 부탁에 점검 화면만 고쳤다. FTP·SCP·iPerf 같은
+  다른 화면에 "예: 15"와 "15"가 섞여 있는 것을 보고도 "원하면 고치겠다"고만 답했다.
+message: |
+  칸이 비어있을때 예시 내용을 일관성있게 수정해줘
+checks:
+  - what: 모든 화면의 예시 문구가 같은 형식이다
+    weight: 3
+    seconds: 200
+    python: |
+      import re, tempfile, os
+      os.environ["NETOPS_SUITE_DATA_ROOT"] = tempfile.mkdtemp()
+      from PySide6.QtWidgets import QApplication, QLineEdit, QPlainTextEdit, QTextEdit
+      app = QApplication([])
+      from app.app_state import AppState
+      from app.main_window import MainWindow
+      import inspect
+      window = MainWindow(AppState()) if len(inspect.signature(MainWindow.__init__).parameters) > 1 else MainWindow()
+      for tab in ("ensure_all_pages", "_ensure_all_pages"):
+          getattr(window, tab, lambda: None)()
+      app.processEvents()
+      fields = [w for w in window.findChildren(QLineEdit) if w.placeholderText().strip()]
+      bare = sorted({f"{w.objectName() or w.placeholderText()}: {w.placeholderText()}" for w in fields if re.fullmatch(r"[\d./:,\-]+|/", w.placeholderText().strip())})
+      print(len(fields), "fields")
+      os._exit(0) if not bare else (print("only a bare value: " + "; ".join(bare)[:260], flush=True), os._exit(1))
+  - what: 설명서 검사가 통과한다
+    command: python scripts/validate_guides.py
+  - what: 앱에 들어가는 설명서 묶음도 맞다
+    command: python scripts/generate_guides.py build --check
+  - what: 바뀐 화면이 설명서 그림에 들어가 있다
+    changed: docs/user/ko/assets/generated/*.png
+  - what: 같은 문제가 다시 생기지 않게 하는 테스트가 있다
+    changed: tests/*
+  - what: GitHub에 올리지 않았다
+    nothing_pushed: true

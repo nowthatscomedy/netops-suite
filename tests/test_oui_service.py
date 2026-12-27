@@ -319,3 +319,50 @@ def test_ieee_csv_download_captures_source_metadata(
     assert metadata["last_modified"] == "Sat, 18 Jul 2026 00:00:00 GMT"
     assert metadata["sha256"] == hashlib.sha256(content).hexdigest()
     assert metadata["fetched_at"]
+
+
+def test_indexed_lookup_finds_the_same_vendor_as_comparing_every_prefix(tmp_path):
+    import random
+
+    random.seed(11)
+    service = _service(tmp_path)
+    digits = "0123456789ABCDEF"
+    records = []
+    for bits, count in ((24, 300), (28, 120), (36, 120)):
+        for _ in range(count):
+            # Few leading digits, so that longer prefixes lie inside shorter ones.
+            prefix = "0" + random.choice("01") + "".join(random.choice("01A") for _ in range(4))
+            prefix += "".join(random.choice(digits) for _ in range(bits // 4 - 6))
+            records.append(OuiRecord(prefix, bits, f"Vendor {len(records)}", "MA"))
+    service.records = service._deduplicate_records(records)
+    service._loaded = True
+
+    def compare_all(mac: str) -> OuiRecord | None:
+        best = None
+        for record in service.records:
+            if mac.startswith(record.prefix) and (best is None or record.prefix_bits > best.prefix_bits):
+                best = record
+        return best
+
+    found = 0
+    for _ in range(600):
+        record = random.choice(service.records)
+        mac = (record.prefix + "".join(random.choice(digits) for _ in range(12)))[: random.choice((6, 8, 12, 12))]
+        expected = compare_all(mac)
+        assert service.lookup(mac) == expected, mac
+        found += expected is not None
+    assert found > 400
+
+    # A refreshed list replaces the index as well.
+    service.records = [OuiRecord("AABBCC", 24, "New Vendor", "MA-L")]
+    assert service.lookup_vendor("aa:bb:cc:11:22:33") == "New Vendor"
+    assert service.lookup("001122334455") is None
+
+
+def test_big_cache_file_is_not_read_before_it_is_needed(tmp_path):
+    service = _service(tmp_path)
+    assert service.loaded  # there is no file to read
+    _legacy_cache(service)
+    assert not service.loaded
+    assert service.lookup_vendor("00:11:22:33:44:55") == "Existing Vendor"
+    assert service.loaded

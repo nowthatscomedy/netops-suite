@@ -2,20 +2,30 @@ from __future__ import annotations
 
 import errno
 import logging
+import re
+import select
+import socket
 import threading
 import time
 from pathlib import Path, PurePosixPath
 
 try:
-    from tftpy import TftpClient, TftpPacketDAT, TftpServer
+    from tftpy import TftpClient, TftpServer, TftpStates
+    from tftpy.TftpContexts import TftpContext
+    from tftpy.TftpPacketTypes import TftpPacketDAT
+    from tftpy.TftpShared import TftpException, TftpTimeout
 except ImportError:  # pragma: no cover - optional dependency guard
     TftpClient = None  # type: ignore[assignment]
     TftpPacketDAT = object  # type: ignore[assignment]
     TftpServer = None  # type: ignore[assignment]
+    TftpStates = None  # type: ignore[assignment]
+    TftpContext = None  # type: ignore[assignment]
+    TftpException = TftpTimeout = RuntimeError  # type: ignore[assignment,misc]
 
 from app.models.result_models import OperationResult
 from app.models.tftp_models import TftpServerRuntime, TftpTransferResult
 from app.utils.file_utils import AppPaths, execution_environment_label, is_packaged_runtime
+from app.utils.transfer_helpers import IncomingFile, LocalFileError, ProgressLimiter, UploadedFile
 from app.utils.validators import (
     parse_positive_int,
     require_text,
@@ -29,15 +39,75 @@ class TftpTransferCancelled(RuntimeError):
     pass
 
 
-class _TftpProgressLogHandler(logging.Handler):
-    def __init__(self, callback) -> None:
+class _ServerLogHandler(logging.Handler):
+    """Tells in plain words what the TFTP library writes down about a server.
+
+    The library notes two lines for every 512 bytes, which would drown the log
+    on the page, so only the start and the end of a transfer are passed on.
+    """
+
+    _TEXTS = (
+        (re.compile(r"Opening file (.+) for reading"), "[TFTP 보내기] {0}"),
+        (re.compile(r"Transferred (\d+)[\d.]* bytes in ([\d.]+) seconds"), "[TFTP 전송] {0}바이트, {1}초"),
+        (re.compile(r"Session (.+) complete"), "[TFTP 세션 종료] {0}"),
+        (re.compile(r"File not found: (.+)"), "[TFTP 오류] 요청한 파일이 없습니다: {0}"),
+        (re.compile(r"requested file is not within the server root"), "[TFTP 거부] 공유 폴더 밖의 파일을 요청했습니다."),
+    )
+
+    def __init__(self, callback, port_opened) -> None:
         super().__init__(level=logging.INFO)
         self._callback = callback
+        self._port_opened = port_opened
 
     def emit(self, record: logging.LogRecord) -> None:
-        message = record.getMessage().strip()
-        if message:
-            self._callback(message)
+        message = record.getMessage()
+        if message.startswith("Starting receive loop"):
+            self._port_opened()
+            return
+        for pattern, text in self._TEXTS:
+            found = pattern.match(message)
+            if found:
+                self._callback(text.format(*found.groups()))
+                return
+
+
+class _NoLinePerBlock(logging.LoggerAdapter):
+    """Drops the two lines the library writes for every block it receives.
+
+    Nobody reads them, and making them took half the time of an upload.
+    """
+
+    def info(self, msg, *args, **kwargs) -> None:
+        if not str(msg).startswith(("Handling DAT packet", "Sending ack to block")):
+            self.logger.info(msg, *args, **kwargs)
+
+
+if TftpStates is not None:
+    TftpStates.log = _NoLinePerBlock(TftpStates.log, {})
+
+
+def _cycle_that_hears_stop(cycle):
+    """Wait for the next packet in short steps, so that Stop is heard meanwhile.
+
+    The library waits the whole time limit in one call and looks at nothing else.
+    """
+
+    def waiting(context) -> None:
+        cancel_event = getattr(context.packethook, "cancel_event", None)
+        if cancel_event is not None:
+            deadline = time.monotonic() + context.timeout
+            while not select.select([context.sock], [], [], max(0.0, min(0.2, deadline - time.monotonic())))[0]:
+                if cancel_event.is_set():
+                    raise TftpTransferCancelled()
+                if time.monotonic() >= deadline:
+                    raise TftpTimeout("Timed-out waiting for traffic")
+        cycle(context)
+
+    return waiting
+
+
+if TftpContext is not None:
+    TftpContext.cycle = _cycle_that_hears_stop(TftpContext.cycle)
 
 
 class TftpService:
@@ -93,42 +163,53 @@ class TftpService:
             target_path=str(local_path),
             status="진행 중",
         )
-        seen_blocks: set[int] = set()
+        last_block: int | None = None
         transferred = 0
         started = time.perf_counter()
+        report = ProgressLimiter()
 
         def packethook(packet) -> None:
-            nonlocal transferred
+            nonlocal transferred, last_block
             if cancel_event is not None and cancel_event.is_set():
                 raise TftpTransferCancelled()
             block_number = getattr(packet, "blocknumber", None)
             data = getattr(packet, "data", b"")
-            if isinstance(packet, TftpPacketDAT) and block_number not in seen_blocks:
-                seen_blocks.add(block_number)
+            # A block sent again has the number of the one before. The numbers
+            # start over after 65535, so they do not tell blocks apart for good.
+            if isinstance(packet, TftpPacketDAT) and block_number != last_block:
+                last_block = block_number
                 transferred += len(data or b"")
                 result.transferred_bytes = transferred
                 result.duration_seconds = time.perf_counter() - started
-                self._emit_transfer(progress_callback, result)
+                if report.due():
+                    self._emit_transfer(progress_callback, result)
 
         self._emit_log(progress_callback, f"[TFTP 다운로드 시작] {validated_host}:{validated_port} / {normalized_remote}")
-        client = TftpClient(validated_host, validated_port)
+        client = TftpClient(validated_host, validated_port, flock=False)
+        # The file is opened here because the library deletes one it opened
+        # itself without closing it first, which fails on Windows.
+        packethook.cancel_event = cancel_event
         try:
-            client.download(
-                normalized_remote,
-                str(local_path),
-                packethook=packethook,
-                timeout=validated_timeout,
-                retries=validated_retries,
-            )
+            with IncomingFile(local_path) as incoming:
+                client.download(
+                    normalized_remote,
+                    incoming,
+                    packethook=packethook,
+                    timeout=validated_timeout,
+                    retries=validated_retries,
+                )
         except TftpTransferCancelled:
-            local_path.unlink(missing_ok=True)
             result.status = "중지"
             result.error = "사용자 중지"
             result.duration_seconds = time.perf_counter() - started
             self._emit_transfer(progress_callback, result)
             return OperationResult(True, "TFTP 다운로드를 중지했습니다.", payload=[result])
+        except (TftpException, OSError) as exc:
+            raise self._failed_transfer(
+                exc, result, started, progress_callback, validated_host, validated_port, normalized_remote
+            ) from exc
 
-        result.size_bytes = local_path.stat().st_size if local_path.exists() else result.transferred_bytes
+        result.size_bytes = local_path.stat().st_size
         result.transferred_bytes = result.size_bytes
         result.duration_seconds = time.perf_counter() - started
         result.status = "완료"
@@ -163,25 +244,32 @@ class TftpService:
             size_bytes=source_path.stat().st_size,
             status="진행 중",
         )
-        seen_blocks: set[int] = set()
+        last_block: int | None = None
         transferred = 0
         started = time.perf_counter()
+        report = ProgressLimiter()
 
         def packethook(packet) -> None:
-            nonlocal transferred
+            nonlocal transferred, last_block
             if cancel_event is not None and cancel_event.is_set():
                 raise TftpTransferCancelled()
             block_number = getattr(packet, "blocknumber", None)
             data = getattr(packet, "data", b"")
-            if isinstance(packet, TftpPacketDAT) and block_number not in seen_blocks:
-                seen_blocks.add(block_number)
+            # A block sent again has the number of the one before. The numbers
+            # start over after 65535, so they do not tell blocks apart for good.
+            if isinstance(packet, TftpPacketDAT) and block_number != last_block:
+                last_block = block_number
                 transferred += len(data or b"")
                 result.transferred_bytes = transferred
                 result.duration_seconds = time.perf_counter() - started
-                self._emit_transfer(progress_callback, result)
+                if report.due():
+                    self._emit_transfer(progress_callback, result)
 
         self._emit_log(progress_callback, f"[TFTP 업로드 시작] {source_path} -> {validated_host}:{validated_port}/{normalized_remote}")
-        client = TftpClient(validated_host, validated_port)
+        # Locking the file moves the reading position to its end on Windows, and
+        # an empty file would be sent without any error.
+        packethook.cancel_event = cancel_event
+        client = TftpClient(validated_host, validated_port, flock=False)
         try:
             client.upload(
                 normalized_remote,
@@ -196,6 +284,10 @@ class TftpService:
             result.duration_seconds = time.perf_counter() - started
             self._emit_transfer(progress_callback, result)
             return OperationResult(True, "TFTP 업로드를 중지했습니다.", payload=[result])
+        except (TftpException, OSError) as exc:
+            raise self._failed_transfer(
+                exc, result, started, progress_callback, validated_host, validated_port, normalized_remote
+            ) from exc
 
         result.transferred_bytes = result.size_bytes
         result.duration_seconds = time.perf_counter() - started
@@ -203,6 +295,37 @@ class TftpService:
         self._emit_transfer(progress_callback, result)
         self._emit_log(progress_callback, f"[TFTP 업로드 완료] {normalized_remote}")
         return OperationResult(True, "TFTP 업로드를 마쳤습니다.", payload=[result])
+
+    def _failed_transfer(
+        self, exc: Exception, result: TftpTransferResult, started: float, progress_callback, host: str, port: int, remote_path: str
+    ) -> RuntimeError:
+        """Mark the row as failed and give back an error that says what to check."""
+        code = re.search(r"errorcode = (\d+)", str(exc))
+        reason = {
+            "1": f"{host}에 '{remote_path}' 파일이 없습니다. 파일 이름과 대소문자를 확인하세요.",
+            "2": f"{host}에서 이 파일을 허용하지 않습니다. 서버가 읽기 전용인지, 폴더에 쓰기 권한이 있는지 확인하세요.",
+            "3": f"{host}의 저장 공간이 부족합니다.",
+            "6": f"{host}에 같은 이름의 파일이 이미 있습니다. 다른 이름으로 보내거나 서버의 파일을 지우세요.",
+        }.get(code.group(1) if code else "")
+        if reason is None and "File not found" in str(exc):
+            reason = f"{host}에 '{remote_path}' 파일이 없습니다. 파일 이름과 대소문자를 확인하세요."
+        if reason is None and isinstance(exc, LocalFileError):
+            reason = str(exc)
+        if reason is None and isinstance(exc, socket.gaierror):
+            reason = f"'{host}' 주소를 찾을 수 없습니다. 호스트 이름이나 IP를 확인하세요."
+        if reason is None and isinstance(exc, (TftpTimeout, ConnectionError)):
+            reason = (
+                f"{host}:{port}에서 응답이 없습니다. TFTP 서버가 켜져 있는지, "
+                "중간 방화벽과 양쪽 PC의 방화벽이 TFTP(UDP)를 막지 않는지 확인하세요."
+            )
+        if reason is None:
+            reason = f"{host}:{port}와 전송 중 오류가 났습니다: {exc}"
+        result.status = "오류"
+        result.error = reason
+        result.duration_seconds = time.perf_counter() - started
+        self._emit_transfer(progress_callback, result)
+        self._emit_log(progress_callback, f"[TFTP {result.action} 실패] {reason}")
+        return RuntimeError(reason)
 
     def run_temporary_server(
         self,
@@ -225,12 +348,30 @@ class TftpService:
             session_count=0,
         )
 
-        server = TftpServer(
-            tftproot=validated_root,
-            upload_open=self._build_upload_handler(validated_root, bool(read_only), progress_callback),
-        )
+        def new_server():
+            return TftpServer(
+                tftproot=validated_root,
+                upload_open=self._build_upload_handler(validated_root, bool(read_only), progress_callback),
+                flock=False,
+            )
+
+        server = new_server()
         server_logger = logging.getLogger("tftpy")
-        relay_handler = _TftpProgressLogHandler(lambda message: self._emit_server_log(progress_callback, message))
+        started = threading.Event()
+
+        def announce_start() -> None:
+            if started.is_set():
+                return
+            started.set()
+            self._emit_server_log(
+                progress_callback,
+                f"[TFTP 서버 시작] {runtime.bind_host}:{runtime.port} / 루트 {runtime.root_folder}",
+            )
+            self._emit_server_runtime(progress_callback, runtime)
+
+        relay_handler = _ServerLogHandler(
+            lambda message: self._emit_server_log(progress_callback, message), announce_start
+        )
         previous_level = server_logger.level
         server_logger.addHandler(relay_handler)
         server_logger.setLevel(logging.INFO)
@@ -250,13 +391,29 @@ class TftpService:
 
         monitor_thread = threading.Thread(target=monitor_stop, daemon=True)
         monitor_thread.start()
-        self._emit_server_log(
-            progress_callback,
-            f"[TFTP 서버 시작] {runtime.bind_host}:{runtime.port} / 루트 {runtime.root_folder}",
-        )
-        self._emit_server_runtime(progress_callback, runtime)
+        failures = 0
         try:
-            server.listen(listenip=actual_bind_host, listenport=validated_port, timeout=1, retries=3)
+            while not stop_event.is_set():
+                listening_since = time.monotonic()
+                try:
+                    server.listen(listenip=actual_bind_host, listenport=validated_port, timeout=1, retries=3)
+                    break
+                except Exception as exc:
+                    if stop_event.is_set():
+                        break
+                    if not server.is_running.is_set():
+                        raise RuntimeError(self._friendly_bind_error(exc, validated_port)) from exc
+                    # A device that breaks off in the middle ends the library's
+                    # loop on Windows. Keep serving the others.
+                    failures = failures + 1 if time.monotonic() - listening_since < 5 else 1
+                    if failures > 5:
+                        raise
+                    self._emit_server_log(
+                        progress_callback, f"[TFTP 오류] 상대 장비가 전송을 끊었습니다. 서버는 계속 실행합니다. ({exc})"
+                    )
+                    if server.sock is not None:
+                        server.sock.close()
+                    server = new_server()
         finally:
             stop_event.set()
             try:
@@ -266,7 +423,8 @@ class TftpService:
             monitor_thread.join(timeout=1.0)
             server_logger.removeHandler(relay_handler)
             server_logger.setLevel(previous_level)
-            self._emit_server_log(progress_callback, "[TFTP 서버 중지] 임시 TFTP 서버를 종료했습니다.")
+            if started.is_set():
+                self._emit_server_log(progress_callback, "[TFTP 서버 중지] 임시 TFTP 서버를 종료했습니다.")
 
         return OperationResult(True, "TFTP 임시 서버를 중지했습니다.")
 
@@ -274,23 +432,40 @@ class TftpService:
         root_path = Path(root_folder).resolve()
 
         def upload_open(path: str, context):
+            # An exception here would end the whole server; None refuses the file.
+            local_path = (root_path / path).resolve()  # path is already the full one
             if read_only:
-                raise OSError(errno.EPERM, "읽기 전용 서버에서는 업로드를 허용하지 않습니다.")
-            local_path = self._resolve_rooted_path(root_path, path)
-            local_path.parent.mkdir(parents=True, exist_ok=True)
+                self._emit_server_log(progress_callback, f"[TFTP 거부] 읽기 전용 서버라 받지 않았습니다: {local_path.name}")
+                return None
+            if not local_path.is_relative_to(root_path):
+                self._emit_server_log(progress_callback, "[TFTP 거부] 공유 폴더 밖에는 저장할 수 없습니다.")
+                return None
+            try:
+                local_path.parent.mkdir(parents=True, exist_ok=True)
+                target = UploadedFile(
+                    local_path,
+                    lambda: context.state is None,  # nothing left to wait for
+                    lambda message: self._emit_server_log(progress_callback, message),
+                    "TFTP 업로드",
+                )
+            except OSError as exc:
+                self._emit_server_log(progress_callback, f"[TFTP 오류] {exc}")
+                return None
             self._emit_server_log(progress_callback, f"[TFTP 업로드 수신] {local_path}")
-            return local_path.open("wb")
+            return target
 
         return upload_open
 
-    def _resolve_rooted_path(self, root_folder: Path, remote_path: str) -> Path:
-        normalized = PurePosixPath(self._normalize_remote_path(remote_path))
-        candidate = (root_folder / Path(str(normalized))).resolve()
-        try:
-            candidate.relative_to(root_folder)
-        except ValueError as exc:
-            raise PermissionError("공유 루트 밖의 경로는 사용할 수 없습니다.") from exc
-        return candidate
+    @staticmethod
+    def _friendly_bind_error(exc: Exception, port: int) -> str:
+        number = getattr(exc, "errno", None)
+        if number in {errno.EADDRINUSE, 10048}:
+            return f"UDP 포트 {port}를 다른 프로그램이 쓰고 있습니다. 다른 TFTP 서버를 끄거나 포트를 바꾸세요."
+        if number in {errno.EACCES, 10013}:
+            return f"UDP 포트 {port}를 열 권한이 없습니다. 다른 포트를 쓰거나 관리자 권한으로 실행하세요."
+        if number in {errno.EADDRNOTAVAIL, 10049}:
+            return "바인드 IP가 이 PC의 주소가 아닙니다. 비워 두거나 이 PC의 IP를 입력하세요."
+        return f"TFTP 서버를 시작하지 못했습니다: {exc}"
 
     def _normalize_remote_path(self, value: str) -> str:
         text = require_text(value, "원격 경로").replace("\\", "/").strip()

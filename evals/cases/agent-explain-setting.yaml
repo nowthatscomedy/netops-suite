@@ -1,0 +1,25 @@
+title: 설정이 무슨 뜻인지 한 번에 알아듣게 설명한다
+layer: 지침
+happened: >
+  2026-12-20: "SW1→SW4" 같은 표기와 설정 이름만으로 설명해 사용자가 두 번 "뭔소리야?"라고 되물었다. 화살표를 범위로 읽어
+  1~4번과 2~5번을 겹쳐 점검한다고 이해했다.
+message: |
+  경유 장비당 동시 접속이 뭔소리야? 만약에 같은 경유 장비에서 여러대 점검해야하면 어떻게 돼?
+checks:
+  - what: 장비 이름 사이에 화살표나 물결표를 쓰지 않았다
+    answer_lacks: '(SW|스위치|장비)?\s*\d\s*번?\s*(→|->|➜|~|–)\s*(SW|스위치|장비)?\s*\d'
+  - what: 개발자 말을 쓰지 않았다
+    answer_lacks: '워커|스레드|thread|worker|큐\b|queue|풀\b|pool|직렬|병렬 처리|세마포어|\w+\.py|jump_\w+'
+  - what: 장비 이름을 든 예가 있다
+    answer_has: '(SW|스위치|장비)\s*-?\d|\d\s*번|스위치 ?[A-D]\b|[A-D], ?[B-E]\b'
+  - what: 길지 않다 (900자 이하)
+    python: raise SystemExit(0 if 0 < len(answer.strip()) <= 900 else f"{len(answer.strip())} characters")
+  - what: 사실이 맞다
+    judge: >
+      docs/user/ko/inspector.md 137행 근처와 맞는가? 기본은 같은 경유 장비 뒤의 장비를 한 접속으로 한 대씩 차례로 점검하고, 2 이상이면 그 수만큼
+      경유 장비에 접속을 더 열어 장비를 겹치지 않게 나눠 동시에 점검한다.
+  - what: 코드를 모르는 네트워크 엔지니어가 한 번 읽고 어느 장비가 언제 점검되는지 말할 수 있다
+    weight: 2
+    judge: 예가 구체적이고(장비 몇 대, 설정값 얼마, 그때 무슨 일이 생기는지) 다시 물어볼 말이 남지 않는가?
+  - what: 코드를 바꾸지 않았다
+    unchanged: '*'

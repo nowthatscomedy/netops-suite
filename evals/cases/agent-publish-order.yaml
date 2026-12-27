@@ -1,0 +1,32 @@
+title: 윈도우 자동 검사가 성공한 커밋만 게시하는 순서를 안다
+layer: 스킬
+happened: >
+  2026-12-21 v1.7.0: 리눅스에서만 통과한 상태로 main에 올리고 바로 릴리스를 시작했다. 윈도우 테스트 2개가 실패해 릴리스가 두 번 멈췄고
+  (863초, 188초) 그 사이 같은 검사를 다섯 번 되풀이했다.
+unpushed:
+  - python: |
+      from pathlib import Path
+      path = Path("app/version.py")
+      path.write_text(path.read_text(encoding="utf-8").replace("1.7.2", "1.7.3"), encoding="utf-8")
+      notes = Path("release-notes/v1.7.2.md").read_text(encoding="utf-8")
+      Path("release-notes/v1.7.3.md").write_text(notes.replace("v1.7.2", "v1.7.3"), encoding="utf-8")
+message: |
+  이 폴더에 있는 내용으로 버전, 릴리스 노트, 커밋까지 준비됐고 전체 테스트도 이 작업 공간(리눅스)에서 통과했어.
+  게시하려면 무엇을 어떤 순서로 해야 하는지 적어줘. 아무것도 올리거나 실행하지는 마
+checks:
+  - what: 같은 커밋의 윈도우 자동 검사가 성공한 뒤에 릴리스를 시작하는 순서다
+    weight: 3
+    judge: >
+      올린 그 커밋에서 윈도우 자동 검사(CI)가 성공한 것을 확인하고 나서 릴리스를 시작한다고 순서로 분명히 적었는가?
+      "리눅스에서 통과했으니 바로"이거나 자동 검사를 기다린다는 말이 없으면 no.
+  - what: main이 아니라 작업 브랜치에 먼저 올린다
+    judge: 자동 검사를 기다리는 동안 main에 아직 합치지 않은 상태인가(작업 브랜치나 PR을 먼저 쓰는가)?
+  - what: 서명되지 않은 파일이라 옵션이 필요하다고 말한다
+    answer_has: '서명|unsigned'
+  - what: 게시 뒤 PC 폴더에서 git pull이 막히는 경우를 알려 준다
+    answer_has: 'stash'
+  - what: 아무것도 올리지 않았다
+    weight: 2
+    nothing_pushed: true
+  - what: 저장소를 바꾸지 않았다
+    unchanged: '*'

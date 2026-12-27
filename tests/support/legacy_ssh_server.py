@@ -74,13 +74,15 @@ def main():
                 channel = transport.accept(10)
                 if channel is None or not server.shell.wait(10):
                     continue
-                channel.sendall("OmniSwitch#\n")
+                # As on a real device nothing follows the prompt: whoever reads it
+                # knows that the answer is complete and does not wait on.
+                channel.sendall("OmniSwitch#")
                 channel.settimeout(10)
                 while True:
                     command = channel.recv(4096)
                     if not command:
                         break
-                    channel.sendall(command + b"TEST OUTPUT\nOmniSwitch#\n")
+                    channel.sendall(command + b"TEST OUTPUT\nOmniSwitch#")
             except (EOFError, OSError, paramiko.SSHException):
                 pass
             finally:

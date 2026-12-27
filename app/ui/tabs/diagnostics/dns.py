@@ -22,6 +22,8 @@ class DnsDiagnosticsMixin:
     def _build_dns_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         group = QGroupBox("DNS 조회 (nslookup)")
         form = QFormLayout(group)
@@ -61,8 +63,7 @@ class DnsDiagnosticsMixin:
         self.dns_status_label = make_inline_status("info", "")
         layout.addWidget(self.dns_status_label)
         self.dns_empty_label = make_empty_state("도메인 또는 IP를 입력하고 조회를 누르면 결과가 표시됩니다.")
-        self.dns_empty_label.setMaximumHeight(72)
-        layout.addWidget(self.dns_empty_label)
+        layout.addWidget(self.dns_empty_label, 1)
         self.dns_output = self._output()
         self.dns_output.setPlaceholderText("DNS 조회 결과가 여기에 표시됩니다.")
         self.dns_output.hide()

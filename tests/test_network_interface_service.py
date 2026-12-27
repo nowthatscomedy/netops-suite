@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import subprocess
 
+from app.models.network_models import NetworkAdapterInfo
 from app.models.result_models import CommandResult, OperationResult
 from app.services.network_interface_service import NetworkInterfaceService
 
@@ -19,6 +20,16 @@ class FakePowerShell:
     def run(self, script: str, timeout: int = 20) -> CommandResult:
         self.scripts.append(script)
         return self.result
+
+
+def test_adapter_list_as_text_names_the_state_in_korean():
+    service = NetworkInterfaceService(FakePowerShell(CommandResult("", "", "", 0)), logging.getLogger("test"))
+    text = service.format_adapter_snapshot(
+        [NetworkAdapterInfo("이더넷", "LAN", "02-00", "Disconnected"), NetworkAdapterInfo("Wi-Fi", "WLAN", "02-01", "Up")]
+    )
+    assert "상태      : 연결 안 됨" in text
+    assert "상태      : 연결됨" in text
+    assert "Disconnected" not in text
 
 
 def test_set_static_does_not_cleanup_after_failed_netsh_and_failed_fallback(

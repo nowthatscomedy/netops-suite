@@ -28,7 +28,6 @@ class ResultFocusView(QWidget):
         layout.setSpacing(10)
         header = make_page_header(
             "결과 크게 보기",
-            "결과를 작업 영역 전체에 펼쳐 봅니다. 돌아가면 결과 표가 원래 화면의 같은 자리로 갑니다.",
             help_button=False,
         )
         self.back_button = make_action_button(

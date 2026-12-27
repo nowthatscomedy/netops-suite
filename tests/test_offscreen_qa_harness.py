@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QLabel, QListWidget, QMessageBox, QPushButton, QSc
 
 from app.app_state import AppState
 from app.main_window import MainWindow
+from netops_suite.ui import tokens
 from qa.offscreen import OffscreenQaHarness
 from qa.offscreen.fakes import (
     DeterministicPingService,
@@ -210,7 +211,7 @@ def test_offscreen_user_flow_configuration_runs_all_scenarios(qapp, tmp_path):
         result.screenshot for result in report.results if result.scenario_id == "guide_home_overview"
     )
     home_image = QImage(str(output_dir / Path(home_capture).name))
-    assert home_image.pixelColor(700, 600).name() == "#f3f6fb"
+    assert home_image.pixelColor(700, 700).name() == tokens.CANVAS
 
     guide_assets_dir = tmp_path / "guide-assets"
     capture_manifest_path = export_guide_assets(

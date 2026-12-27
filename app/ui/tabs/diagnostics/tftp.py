@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
@@ -25,15 +24,16 @@ from app.models.tftp_models import TftpServerRuntime, TftpTransferResult
 from app.ui.common import (
     confirm_risky_action,
     make_empty_state,
-    make_table_item,
     make_visible_checkbox,
     set_table_minimums,
 )
 from app.ui.common.required import check_required, required_label
+from app.ui.common.tables import cells_changed_together, write_table_row
 from app.utils.file_utils import open_in_explorer
 from app.utils.log_format import timestamp_lines
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 
 class TftpDiagnosticsMixin:
@@ -52,18 +52,18 @@ class TftpDiagnosticsMixin:
         self.tftp_client_host_edit = QLineEdit()
         self.tftp_client_host_edit.setPlaceholderText("예: 192.168.0.10 또는 tftp.example.com")
         self.tftp_client_port_edit = QLineEdit()
-        self.tftp_client_port_edit.setPlaceholderText("69")
+        self.tftp_client_port_edit.setPlaceholderText("예: 69")
         self.tftp_client_timeout_edit = QLineEdit()
-        self.tftp_client_timeout_edit.setPlaceholderText("5")
+        self.tftp_client_timeout_edit.setPlaceholderText("예: 5")
         self.tftp_client_retries_edit = QLineEdit()
-        self.tftp_client_retries_edit.setPlaceholderText("3")
+        self.tftp_client_retries_edit.setPlaceholderText("예: 3")
         self.tftp_client_remote_path_edit = QLineEdit()
         self.tftp_client_remote_path_edit.setPlaceholderText("예: config/startup.cfg")
         self.tftp_client_upload_path_edit = QLineEdit()
-        self.tftp_client_upload_path_edit.setPlaceholderText("업로드할 로컬 파일 경로")
+        self.tftp_client_upload_path_edit.setPlaceholderText("예: C:\\Temp\\startup.cfg")
         self.tftp_client_upload_browse_button = make_action_button("파일", ActionKind.BROWSE, tooltip="업로드할 파일을 선택합니다.")
         self.tftp_client_local_folder_edit = QLineEdit()
-        self.tftp_client_local_folder_edit.setPlaceholderText("다운로드 저장 폴더. 예: C:\\Temp")
+        self.tftp_client_local_folder_edit.setPlaceholderText("예: C:\\Temp (다운로드 위치)")
         self.tftp_client_local_browse_button = make_action_button("찾기", ActionKind.BROWSE, tooltip="로컬 폴더를 선택합니다.")
         self._set_transfer_field_min_width(
             self.tftp_client_host_edit,
@@ -205,9 +205,9 @@ class TftpDiagnosticsMixin:
         self.tftp_server_bind_host_edit.setPlaceholderText("예: 0.0.0.0")
         self.tftp_server_bind_warning_label = QLabel("0.0.0.0 = 모든 네트워크 인터페이스에 공개")
         self.tftp_server_bind_warning_label.setWordWrap(True)
-        self.tftp_server_bind_warning_label.setStyleSheet("color:#475467;")
+        self.tftp_server_bind_warning_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.tftp_server_port_edit = QLineEdit()
-        self.tftp_server_port_edit.setPlaceholderText("69")
+        self.tftp_server_port_edit.setPlaceholderText("예: 69")
         self.tftp_server_root_edit = QLineEdit()
         self.tftp_server_root_edit.setPlaceholderText("예: C:\\Transfer")
         self.tftp_server_root_browse_button = make_action_button("찾기", ActionKind.BROWSE, tooltip="공유 폴더를 선택합니다.")
@@ -296,7 +296,7 @@ class TftpDiagnosticsMixin:
             label.hide()
             return
         label.setText(support.message)
-        label.setStyleSheet("color:#475467;")
+        label.setStyleSheet(f"color:{tokens.MUTED};")
         label.show()
 
     def _show_tftp_support_warning(self, title: str, support: OperationResult) -> None:
@@ -395,7 +395,7 @@ class TftpDiagnosticsMixin:
             source=remote_path,
             target=local_folder,
             file_count=1,
-            overwrite_note="로컬 폴더에 같은 이름이 있으면 다운로드 결과가 덮어쓸 수 있습니다.",
+            overwrite_note="로컬 폴더에 같은 이름이 있으면, 다 받은 뒤에 새 파일로 바꿉니다. 중간에 끊기면 기존 파일이 그대로 남습니다.",
         ):
             return
 
@@ -451,28 +451,20 @@ class TftpDiagnosticsMixin:
             self.tftp_transfer_table.insertRow(row)
             self._tftp_transfer_row_map[key] = row
 
-        values = [
-            result.timestamp,
-            result.action,
-            result.source_path,
-            result.target_path,
-            result.size_text,
-            result.progress_text,
-            result.duration_text,
-            result.status,
-            result.error or "-",
+        color = {"완료": tokens.OK, "중지": tokens.WARN, "오류": tokens.ERROR}.get(result.status)
+        cells = [
+            (result.timestamp, None, None),
+            (result.action, None, None),
+            (result.source_path, None, None),
+            (result.target_path, None, None),
+            (result.size_text, None, None),
+            (result.progress_text, None, None),
+            (result.duration_text, None, None),
+            (result.status, None, color),
+            (result.error or "-", None, None),
         ]
-        for column, value in enumerate(values):
-            item = make_table_item(value)
-            if column == 7:
-                if result.status == "완료":
-                    item.setForeground(QColor("#1b5e20"))
-                elif result.status == "중지":
-                    item.setForeground(QColor("#ef6c00"))
-                elif result.status == "오류":
-                    item.setForeground(QColor("#b71c1c"))
-            self.tftp_transfer_table.setItem(row, column, item)
-
+        with cells_changed_together(self.tftp_transfer_table):
+            write_table_row(self.tftp_transfer_table, row, cells)
         self._update_tftp_client_activity_state()
 
     def _export_tftp_transfer_results(self) -> None:

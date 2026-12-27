@@ -17,8 +17,8 @@ from PySide6.QtWidgets import (
 from app.ui.common import set_table_minimums
 from app.ui.common.disclosure import CollapsibleSection
 
-from netops_suite.ui.actions import ActionKind, make_action_button
-from netops_suite.ui.icons import icon
+from netops_suite.ui import tokens
+from netops_suite.ui.actions import ActionKind, button_icon, make_action_button
 
 class ResultDockWidget(QDockWidget):
     def __init__(self, title: str, on_restore, parent=None) -> None:
@@ -94,7 +94,7 @@ class ResultDockMixin:
             tooltip="결과 표를 작업 영역 전체에 펼쳐 봅니다. 다시 누르면 원래 자리로 돌아옵니다.",
             object_name=f"{key}ResultFocusButton",
         )
-        focus_button.setIcon(icon("panels-top-left", "#344054", 16))
+        focus_button.setIcon(button_icon("panels-top-left"))
         focus_button.clicked.connect(
             lambda _checked=False, mode=key: self.set_result_dock_visible(
                 mode, not self.is_result_dock_visible(mode)
@@ -107,12 +107,8 @@ class ResultDockMixin:
         placeholder = QLabel(
             "결과를 크게 보는 중입니다. 결과 화면의 '원래 화면으로'나 Esc를 누르면 여기로 돌아옵니다."
         )
-        placeholder.setAlignment(Qt.AlignCenter)
         placeholder.setWordWrap(True)
-        placeholder.setStyleSheet(
-            "background:transparent; color:#667085; padding:12px 10px; "
-            "border:1px dashed #d0d5dd; border-radius:5px;"
-        )
+        placeholder.setStyleSheet(f"color:{tokens.MUTED}; padding:2px 0;")
         placeholder.hide()
 
         self._result_hosts[key] = result_host

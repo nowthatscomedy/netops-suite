@@ -13,6 +13,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from netops_suite.ui import tokens as palette
+
 # (source, wanted width) -> (url to display, width, height); width 0 = unknown.
 ImageResolver = Callable[[str, int], tuple[str, int, int]]
 ZOOM_HINT = "그림을 누르면 원래 크기로 크게 볼 수 있습니다."
@@ -24,29 +26,29 @@ _BULLET = re.compile(r"^(\s*)[-*+]\s+(.*)$")
 _IMAGE_ONLY = re.compile(r"^!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)\s*$")
 _QUICK_LABEL = re.compile(r"^\*\*(준비|성공 확인|안 되면)\*\*\s*[:：]?\s*(.*)$")
 
-ACCENT = "#2457c5"
-TEXT = "#1f2937"
-MUTED = "#5b6474"
+ACCENT = palette.ACCENT
+TEXT = palette.TEXT
+MUTED = palette.MUTED
 
-# Sections that get a coloured box so they stand out from the steps.
+# Sections that get a tint so they stand out from the steps.
 _SECTION_BOXES = {
-    "성공 확인": ("#ecf8ef", "#1f7a3d"),
-    "주의사항": ("#fff7e6", "#9a5b00"),
-    "문제 해결": ("#f4f6fa", "#344054"),
+    "성공 확인": (palette.OK_TINT, palette.OK),
+    "주의사항": (palette.WARN_TINT, palette.WARN),
+    "문제 해결": (palette.SUBTLE, palette.TEXT),
 }
 
 STYLE_SHEET = f"""
 body {{ color: {TEXT}; font-size: 10pt; }}
-h1 {{ font-size: 15pt; color: #111827; margin-top: 4px; margin-bottom: 6px; }}
-h2 {{ font-size: 12.5pt; color: {ACCENT}; margin-top: 18px; margin-bottom: 6px; }}
-h3 {{ font-size: 11pt; color: #111827; margin-top: 12px; margin-bottom: 4px; }}
-h4, h5, h6 {{ font-size: 10pt; color: #111827; margin-top: 8px; margin-bottom: 2px; }}
+h1 {{ font-size: 15pt; color: {TEXT}; margin-top: 4px; margin-bottom: 6px; }}
+h2 {{ font-size: 12.5pt; color: {TEXT}; margin-top: 18px; margin-bottom: 6px; }}
+h3 {{ font-size: 11pt; color: {TEXT}; margin-top: 12px; margin-bottom: 4px; }}
+h4, h5, h6 {{ font-size: 10pt; color: {TEXT}; margin-top: 8px; margin-bottom: 2px; }}
 p {{ margin-top: 3px; margin-bottom: 6px; }}
 li {{ margin-bottom: 3px; }}
-code {{ background-color: #eef1f6; color: #1d3f8f; }}
-pre {{ background-color: #f3f5f9; padding: 6px; }}
+code {{ background-color: {palette.HEADER}; color: {TEXT}; }}
+pre {{ background-color: {palette.HEADER}; padding: 6px; }}
 a {{ color: {ACCENT}; }}
-.lead {{ font-size: 11.5pt; color: #111827; }}
+.lead {{ font-size: 11.5pt; color: {TEXT}; }}
 .muted {{ color: {MUTED}; }}
 .caption {{ color: {MUTED}; font-size: 9pt; }}
 .label {{ font-weight: 700; }}
@@ -137,11 +139,10 @@ def quick_help_card_html(
 ) -> str:
     """A compact visual card: picture, numbered steps, result and fallback."""
     parts: list[str] = [
-        '<table width="100%" cellspacing="0" cellpadding="12" bgcolor="#f3f7ff" '
-        'style="border: 1px solid #d5e1fb;"><tr><td>'
+        '<table width="100%" cellspacing="0" cellpadding="4"><tr><td>'
     ]
     if heading:
-        parts.append(f'<p class="label" style="color: {ACCENT};">{html.escape(heading)}</p>')
+        parts.append(f'<p class="muted">{html.escape(heading)}</p>')
     if quick.summary:
         parts.append(f'<p class="lead"><b>{inline_html(quick.summary)}</b></p>')
     if quick.prepare:
@@ -151,9 +152,9 @@ def quick_help_card_html(
     if quick.steps:
         parts.append(_steps_table(quick.steps))
     if quick.success:
-        parts.append(_note_box("성공 확인", quick.success, "#ecf8ef", "#1f7a3d"))
+        parts.append(_note_box("성공 확인", quick.success, palette.OK_TINT, palette.OK))
     if quick.trouble:
-        parts.append(_note_box("안 되면", quick.trouble, "#fff7e6", "#9a5b00"))
+        parts.append(_note_box("안 되면", quick.trouble, palette.WARN_TINT, palette.WARN))
     # Steps come first; the screenshot below shows where each control is.
     if image_src and image_width > 0:
         parts.append('<p class="label" style="margin-top: 10px;">화면 위치</p>')
@@ -240,11 +241,8 @@ def _steps_table(steps: list[str], nested: list[str] | None = None) -> str:
         extra = nested[number - 1] if nested and number - 1 < len(nested) else ""
         rows.append(
             "<tr>"
-            '<td width="30" valign="top">'
-            f'<table cellspacing="0" cellpadding="4" bgcolor="{ACCENT}"><tr>'
-            f'<td width="22" align="center" style="color: #ffffff; font-weight: 700;">{number}</td>'
-            "</tr></table></td>"
-            f'<td valign="top" style="padding-left: 8px;">{inline_html(step)}{extra}</td>'
+            f'<td width="26" valign="top" align="right" style="color: {ACCENT}; font-weight: 700; white-space: nowrap;">{number}.</td>'
+            f'<td valign="top" style="padding-left: 6px;">{inline_html(step)}{extra}</td>'
             "</tr>"
         )
     return (
@@ -376,7 +374,7 @@ class _Renderer:
             rows.append(_table_cells(lines[index]))
             index += 1
         head_html = "".join(
-            f'<th bgcolor="#eef2f8" align="left">{inline_html(cell)}</th>' for cell in header
+            f'<th bgcolor="{palette.SUBTLE}" align="left">{inline_html(cell)}</th>' for cell in header
         )
         body_html = "".join(
             "<tr>" + "".join(f"<td>{inline_html(cell)}</td>" for cell in row) + "</tr>"
@@ -384,7 +382,7 @@ class _Renderer:
         )
         self.out.append(
             '<table cellspacing="0" cellpadding="5" border="1" '
-            'style="border-color: #d9dee7; border-style: solid;">'
+            f'style="border-color: {palette.LINE}; border-style: solid;">'
             f"<tr>{head_html}</tr>{body_html}</table>"
         )
         return index

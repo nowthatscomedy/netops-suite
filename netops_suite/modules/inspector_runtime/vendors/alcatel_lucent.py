@@ -6,7 +6,6 @@ Alcatel-Lucent 장비의 명령어, 파싱 규칙, 파싱 함수, 핸들러 클�
 """
 
 import re
-import time
 import logging
 import traceback
 from core.legacy_ssh import LegacySSHError
@@ -377,7 +376,7 @@ class AlcatelLucentHandler(CustomDeviceHandler):
             self.channel.settimeout(self.timeout)
             
             # 초기 출력 처리
-            time.sleep(3)
+            self._pause(3)
             output = self._read_channel()
             self.log_output("초기 출력", output)
             
@@ -410,14 +409,7 @@ class AlcatelLucentHandler(CustomDeviceHandler):
     
     def _read_channel(self):
         """채널에서 출력 읽기"""
-        output = ""
-        if self.channel:
-            while self.channel.recv_ready():
-                chunk = self.channel.recv(4096)
-                output += chunk.decode('utf-8', errors='ignore')
-                if not self.channel.recv_ready():
-                    time.sleep(0.1)  # 더 데이터가 오는지 짧게 대기
-        return output
+        return self._answers.read() if self.channel else ""
     
     def enable(self):
         """특권 모드 진입 - Alcatel은 로그인 후 특별한 enable 명령 필요 없음"""
@@ -434,13 +426,13 @@ class AlcatelLucentHandler(CustomDeviceHandler):
         
         try:
             # 명령어 전송
-            self.channel.send(command + "\n")
+            self._type(command)
             
-            # 충분한 시간 대기
-            time.sleep(timeout)
+            # 충분한 시간 대기 (답이 끝나면 바로 진행)
+            self._pause(timeout)
             
             # 결과 읽기
-            output = self._read_channel()
+            output = self._read_pages(self._read_channel())
             
             # 명령어 자체와 프롬프트 제거
             lines = output.splitlines()

@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover - optional dependency guard
 from app.models.result_models import OperationResult
 from app.models.scp_models import ScpServerRuntime, ScpTransferResult
 from app.utils.file_utils import AppPaths, execution_environment_label, is_packaged_runtime
+from app.utils.transfer_helpers import LocalFileError, UploadedFile, send_small_packets_at_once
 from app.utils.validators import (
     parse_positive_int,
     require_text,
@@ -137,6 +138,7 @@ class ScpServerService:
                 )
 
         def handle_client(client_socket: socket.socket, client_address: tuple[str, int]) -> None:
+            send_small_packets_at_once(client_socket)
             transport = paramiko.Transport(client_socket)
             transport.add_server_key(host_key)
             server = _ScpServerInterface(validated_username, validated_password, emit_log)
@@ -295,7 +297,6 @@ class ScpServerService:
                 self._send_error(channel, "여러 파일 업로드에는 디렉터리 대상 경로가 필요합니다.")
                 return
 
-            local_path.parent.mkdir(parents=True, exist_ok=True)
             result = ScpTransferResult(
                 action="수신",
                 source_path=filename,
@@ -303,31 +304,47 @@ class ScpServerService:
                 size_bytes=size,
                 status="진행 중",
             )
-            self._send_ack(channel)
+            arrived = threading.Event()
+            try:
+                local_path.parent.mkdir(parents=True, exist_ok=True)
+                upload = UploadedFile(local_path, arrived.is_set, emit_log, "SCP 업로드")
+            except OSError as exc:
+                emit_log(f"[SCP 업로드 실패] {exc}")
+                self._send_error(channel, str(exc))
+                return
             started = time.perf_counter()
             transferred = 0
-            with local_path.open("wb") as handle:
+            try:
+                self._send_ack(channel)
                 while transferred < size:
                     chunk = channel.recv(min(self._CHUNK_SIZE, size - transferred))
                     if not chunk:
                         raise RuntimeError("SCP 업로드 수신 중 연결이 종료되었습니다.")
-                    handle.write(chunk)
+                    upload.write(chunk)
                     transferred += len(chunk)
                     result.transferred_bytes = transferred
                     result.duration_seconds = time.perf_counter() - started
                     self._emit_transfer(progress_callback, result)
 
-            trailer = channel.recv(1)
-            if trailer not in {b"\x00", b""}:
-                if trailer and trailer[0] in {1, 2}:
-                    raise RuntimeError(self._read_line(channel) or "SCP 업로드 오류")
-                raise RuntimeError("SCP 업로드 종료 코드를 해석하지 못했습니다.")
+                trailer = channel.recv(1)
+                if trailer not in {b"\x00", b""}:
+                    if trailer and trailer[0] in {1, 2}:
+                        raise RuntimeError(self._read_line(channel) or "SCP 업로드 오류")
+                    raise RuntimeError("SCP 업로드 종료 코드를 해석하지 못했습니다.")
+                arrived.set()
+            except LocalFileError as exc:
+                self._send_error(channel, str(exc))
+                raise
+            finally:
+                upload.close()
+            if upload.problem is not None:
+                self._send_error(channel, str(upload.problem))
+                return
             self._send_ack(channel)
             result.transferred_bytes = size
             result.duration_seconds = time.perf_counter() - started
             result.status = "완료"
             self._emit_transfer(progress_callback, result)
-            emit_log(f"[SCP 업로드 수신] {local_path}")
             first_file = False
 
         channel.send_exit_status(0)

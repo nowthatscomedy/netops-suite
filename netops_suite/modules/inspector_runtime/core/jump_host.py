@@ -133,6 +133,10 @@ _LOGIN_REFUSED_RE = re.compile(
     r"(?i)(permission denied|access denied|authentication fail|login incorrect|too many authentication|"
     r"connection (to \S+ )?(closed|reset) by|connection reset|password .*(failed|incorrect))"
 )
+# The ssh client's own last line when a session ends.
+_SESSION_CLOSED_RE = re.compile(
+    r"(?i)^(shared )?connection (to \S+ )?(closed|reset)\b|^client_loop:|broken pipe$|^\S*timeout, server .* not responding"
+)
 _UNREACHABLE_RE = re.compile(r"(?i)(refused|timed? ?out|no route|unreachable|could not resolve)")
 JUMP_COMMAND_EXAMPLE = "ssh {username}@{ip} -p {port}"
 
@@ -147,6 +151,17 @@ class JumpHostError(RuntimeError):
     def __init__(self, message: str, *, retryable: bool = True) -> None:
         super().__init__(message)
         self.retryable = retryable
+
+
+class JumpedDeviceLostError(JumpHostError):
+    """The device's session ended while its commands were still running.
+
+    The shell is back on the jump host, so nothing more may be typed for this
+    device: it would run on the jump host.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, retryable=False)
 
 
 def cell_text(value: object) -> str:
@@ -991,6 +1006,34 @@ class JumpHostSession:
         ]
         return " ".join(useful[-3:])[:300]
 
+    def at_jump_host(self, output: str, device_prompt: str) -> bool:
+        """Whether ``output`` ends back at the jump host instead of the device.
+
+        A device whose prompt is the same as the jump host's (two switches
+        that both say ``Switch#``) is told apart by the ssh client's
+        "Connection ... closed" line just above the prompt.
+        """
+        lines = [line.strip() for line in _LINE_SPLIT_RE.split(output)]
+        if not lines or not lines[-1] or lines[-1] not in {self.prompt, self.hop_base_prompt}:
+            return False
+        if lines[-1] != device_prompt.strip():
+            return True
+        above = next((line for line in reversed(lines[:-1]) if line), "")
+        return bool(_SESSION_CLOSED_RE.search(above))
+
+    def leave_lost_device(self, prompt: str, transcript: str) -> None:
+        """Note that the device's session ended by itself at ``prompt``."""
+        ready = prompt == self.hop_base_prompt
+        self._log("점검 중 장비 세션이 끊어져 경유 장비로 돌아옴", transcript)
+        if ready and self._hop_steps:
+            self._prepared = (self._hop_steps, prompt)
+        self.hop_prompt = ""
+        self.hop_base_prompt = ""
+        self._hop_steps = ()
+        if not ready:
+            # Somewhere the preparation commands did not lead: start over.
+            self.close()
+
     def close_hop(
         self,
         exit_command: str,
@@ -1124,6 +1167,9 @@ class JumpedDeviceHandler(GenericParamikoHandler):
         )
         self.session = session
         self._hopped = False
+        # Off for the user's own commands: cutting the session could abort
+        # a copy or a save that is running on the device.
+        self.drop_on_stop = True
 
     def connect(self) -> bool:
         # The jump host's side of this device (sign-in, preparation and
@@ -1133,19 +1179,38 @@ class JumpedDeviceHandler(GenericParamikoHandler):
         self.channel = self.session.channel
         self.prompt = self.session.hop_prompt
         self._hopped = True
+        self._answers.note(self.prompt)
         return True
 
+    def _receive(self) -> str:
+        return self.session.read()
+
     def _read_channel(self) -> str:
-        time.sleep(float(self._get_cfg("read_delay")))
-        output = self.session.read()
-        while output and self.session.channel is not None and self.session.channel.recv_ready():
-            time.sleep(0.1)
-            output += self.session.read()
+        output = super()._read_channel()
+        self._stop_if_lost(output)
         return output
+
+    def _stop_if_lost(self, output: str, command: str = "") -> None:
+        """Raise when the shell is back on the jump host; never type on."""
+        if not self._hopped or not self.session.at_jump_host(output, self.prompt or self.session.hop_prompt):
+            return
+        self._hopped = False
+        self.channel = None
+        lines = [line.strip() for line in _LINE_SPLIT_RE.split(output) if line.strip()]
+        self.session.leave_lost_device(lines[-1], output)
+        reply = next((line for line in reversed(lines) if _SESSION_CLOSED_RE.search(line)), "")
+        message = (
+            f"점검 중 장비 세션이 끊어졌습니다 (장비 {cell_text(self.device.get('ip'))}"
+            + (f", 명령 '{command}'" if command else "")
+            + ")"
+        )
+        if reply:
+            message += f": {reply}"
+        raise JumpedDeviceLostError(message)
 
     def send_command(self, command: str, timeout: float | None = None) -> str:
         if not self._hopped or self.channel is None:
-            raise ConnectionError("경유 접속 세션이 열려 있지 않습니다.")
+            raise JumpedDeviceLostError("경유 접속 세션이 열려 있지 않습니다.")
         wait = max(float(timeout or 0), float(self.timeout), 30.0)
         more_pattern = str(self._get_cfg("more_pattern") or "")
         more_response = str(self._get_cfg("more_response"))
@@ -1161,12 +1226,26 @@ class JumpedDeviceHandler(GenericParamikoHandler):
             if chunk:
                 output += chunk
                 last_data = now
-                if more_pattern and more_pattern in _tail(output):
+                stopped = self.drop_on_stop and self._answers.cancelled()
+                if more_pattern and more_pattern in _tail(output) and not stopped:
                     self.channel.send(more_response)
                     continue
+            if self.drop_on_stop and self._answers.cancelled():
+                # Stopped: close the whole connection, so nothing more is
+                # typed into a device or a jump host in the middle of an answer.
+                self._answers.interrupted = True
+                self._hopped = False
+                self.channel = None
+                self.session.close()
+                self.log_output("중지: 응답을 다 받기 전에 경유 장비 접속을 닫음", output)
+                return output
             tail = _tail(output).strip()
             if tail and tail != command.strip():
+                if now - last_data >= 0.3:
+                    # Quiet, so this is a prompt and not a line on its way.
+                    self._stop_if_lost(output, command)
                 if self.prompt and tail == self.prompt:
+                    self._stop_if_lost(output, command)
                     break
                 # The prompt can change (enable, a new hostname); accept any
                 # prompt once the device has gone quiet.
@@ -1174,7 +1253,7 @@ class JumpedDeviceHandler(GenericParamikoHandler):
                     self.prompt = tail
                     break
             if not self.session.connected:
-                raise ConnectionError(f"명령 실행 중 경유 세션이 끊어졌습니다: {command}")
+                raise JumpedDeviceLostError(f"명령 실행 중 경유 세션이 끊어졌습니다: {command}")
             # A long backup keeps streaming; give up only when the device
             # goes silent without showing its prompt again.
             if now - last_data > wait or now - start > wait * 20:

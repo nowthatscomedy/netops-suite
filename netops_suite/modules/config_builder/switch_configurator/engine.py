@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import lru_cache
 import ipaddress
 import re
 from typing import Any, Iterable
@@ -15,6 +16,33 @@ BUILTIN_VARIABLES = {"profile_id"}
 VALID_VARIABLE_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+def _finalize_value(value: Any) -> Any:
+    if value is None:
+        return ""
+    return value
+
+
+_ENVIRONMENT = SandboxedEnvironment(
+    autoescape=False,
+    finalize=_finalize_value,
+    trim_blocks=True,
+    lstrip_blocks=False,
+    undefined=StrictUndefined,
+)
+
+
+# A profile has the same lines for every device and after every change in the
+# table, so each different line is compiled and checked once.
+@lru_cache(maxsize=8192)
+def _compiled_line(line: str) -> Any:
+    return _ENVIRONMENT.from_string(line)
+
+
+@lru_cache(maxsize=8192)
+def _names_used_in(line: str) -> frozenset[str]:
+    return frozenset(meta.find_undeclared_variables(_ENVIRONMENT.parse(line)))
+
+
 class ConfigEngine:
     def __init__(self, profiles: dict[str, Profile]):
         self.profiles = profiles
@@ -22,13 +50,7 @@ class ConfigEngine:
             self._normalize_profile_id(profile.id): profile
             for profile in profiles.values()
         }
-        self.environment = SandboxedEnvironment(
-            autoescape=False,
-            finalize=_finalize_value,
-            trim_blocks=True,
-            lstrip_blocks=False,
-            undefined=StrictUndefined,
-        )
+        self.environment = _ENVIRONMENT
 
     def validate_profiles(self) -> list[ValidationIssue]:
         issues: list[ValidationIssue] = []
@@ -198,8 +220,7 @@ class ConfigEngine:
 
             block_lines: list[str] = []
             for line in block.lines:
-                compiled_line = self.environment.from_string(line)
-                rendered = compiled_line.render(**context).rstrip()
+                rendered = _compiled_line(line).render(context).rstrip()
                 if rendered.strip():
                     block_lines.append(rendered)
 
@@ -233,7 +254,7 @@ class ConfigEngine:
     ) -> list[ValidationIssue]:
         issues: list[ValidationIssue] = []
         try:
-            parsed = self.environment.parse(line)
+            names = _names_used_in(line)
         except TemplateSyntaxError as exc:
             issues.append(
                 ValidationIssue(
@@ -246,7 +267,7 @@ class ConfigEngine:
             )
             return issues
 
-        undeclared = meta.find_undeclared_variables(parsed) - declared_variables
+        undeclared = names - declared_variables
         for variable_name in sorted(undeclared):
             issues.append(
                 ValidationIssue(
@@ -308,9 +329,3 @@ def _coerce_value(variable_name: str, value: Any, value_type: str) -> Any:
             raise ValueError(f"정수 형식이 잘못되었습니다 ({variable_name}): {value}") from exc
 
     raise ValueError(f"지원하지 않는 변수 타입입니다: {value_type}")
-
-
-def _finalize_value(value: Any) -> Any:
-    if value is None:
-        return ""
-    return value

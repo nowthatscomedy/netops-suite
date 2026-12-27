@@ -55,12 +55,13 @@ from netops_suite.modules.inspector.extraction_suggest import (
     suggest_extractions,
 )
 from netops_suite.modules.inspector.service import ProfileTrialResult
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.numeric_inputs import NoWheelSpinBox
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
-ERROR_BG = QColor("#fff1ed")
-OK_BG = QColor("#eef8eb")
+ERROR_BG = QColor(tokens.ERROR_TINT)
+OK_BG = QColor(tokens.OK_TINT)
 _DEVICE_TYPE_RE = re.compile(r"[a-z0-9][a-z0-9_]{0,63}\Z")
 _TRIAL_OUTPUT_PREVIEW_LINES = 12
 _TRIAL_SESSION_MAX_LINES = 5000
@@ -103,10 +104,7 @@ class PythonParserDialog(QDialog):
         )
         warning.setObjectName("pythonParserTrustWarning")
         warning.setWordWrap(True)
-        warning.setStyleSheet(
-            "background:transparent; color:#475467; border:0; "
-            "border-left:3px solid #fdba74; padding:4px 0 4px 9px;"
-        )
+        warning.setStyleSheet(f"color:{tokens.WARN};")
         layout.addWidget(warning)
 
         form = QFormLayout()
@@ -467,13 +465,13 @@ class InspectorProfileDialog(QDialog):
         form.setVerticalSpacing(8)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.vendor_edit = QLineEdit()
-        self.vendor_edit.setPlaceholderText("예: Cisco, Aruba, Juniper, Alcatel-Lucent")
+        self.vendor_edit.setPlaceholderText("예: Cisco 또는 Juniper")
         self.model_edit = QLineEdit()
-        self.model_edit.setPlaceholderText("예: C9300-24T, Aruba 2930F, EX3400")
+        self.model_edit.setPlaceholderText("예: C9300-24T 또는 EX3400")
         self.os_edit = QLineEdit()
-        self.os_edit.setPlaceholderText("예: IOS-XE, AOS6, Junos")
+        self.os_edit.setPlaceholderText("예: IOS-XE 또는 Junos")
         self.os_version_edit = QLineEdit()
-        self.os_version_edit.setPlaceholderText("예: 17.09, 6.5.4, 21.4R3")
+        self.os_version_edit.setPlaceholderText("예: 17.09 또는 21.4R3")
         self.connection_combo = NoWheelComboBox()
         self.connection_combo.addItem("SSH", "ssh")
         self.connection_combo.addItem("Telnet", "telnet")
@@ -599,7 +597,7 @@ class InspectorProfileDialog(QDialog):
         self.backup_command_edit = QLineEdit()
         self.backup_command_edit.setObjectName("backupCommandEdit")
         self.backup_command_edit.setPlaceholderText(
-            "예: show running-config, show configuration, display current-configuration"
+            "예: show running-config 또는 show configuration"
         )
         self.backup_command_edit.setToolTip(
             "장비 구성을 백업할 때 한 번 실행할 명령을 입력합니다."
@@ -704,7 +702,7 @@ class InspectorProfileDialog(QDialog):
         form.setVerticalSpacing(8)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.column_name_edit = QLineEdit()
-        self.column_name_edit.setPlaceholderText("예: OS버전, 시리얼번호, CPU 사용률")
+        self.column_name_edit.setPlaceholderText("예: OS버전 또는 CPU 사용률")
         self.preview_label = QLabel("추출 결과: -")
         self.preview_label.setObjectName("profileColumnPreview")
         self.preview_label.setWordWrap(True)
@@ -860,7 +858,7 @@ class InspectorProfileDialog(QDialog):
             start = sample.find(value)
             if start >= 0:
                 selection = QTextEdit.ExtraSelection()
-                selection.format.setBackground(QColor("#fde68a"))
+                selection.format.setBackground(QColor(tokens.SELECTED))
                 cursor = self.column_output_view.textCursor()
                 cursor.setPosition(start)
                 cursor.setPosition(start + len(value), QTextCursor.MoveMode.KeepAnchor)
@@ -906,6 +904,7 @@ class InspectorProfileDialog(QDialog):
         self.trial_username_edit.setPlaceholderText("예: admin")
         self.trial_password_edit = QLineEdit()
         self.trial_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.trial_password_edit.setPlaceholderText("장비 로그인 비밀번호")
         self.trial_enable_edit = QLineEdit()
         self.trial_enable_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.trial_enable_edit.setPlaceholderText("필요한 장비만 입력")

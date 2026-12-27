@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -29,8 +29,13 @@ from app.ui.common import (
     required_legend_text,
     set_inline_status,
 )
+from app.ui.common.required import mark_missing
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 DEVICE_COLUMN = "device"
 # (key, header, required)
@@ -58,7 +63,8 @@ JUMP_HEADERS = dict(JUMP_COLUMNS)
 SECRET_COLUMNS = frozenset({"password", "enable_password", "jump_password", "jump_enable_password"})
 _KNOWN_KEYS = {key for key, _header, _required in BASE_COLUMNS} | {"vendor", "os"}
 _DEFAULT_PORTS = {"ssh": 22, "telnet": 23}
-_INVALID_BRUSH = QBrush(QColor("#fde8e4"))
+_SWITCH_TO = {"ssh": "접속을 SSH로 바꾸세요.", "telnet": "접속을 Telnet으로 바꾸세요."}
+_INVALID_BRUSH = QBrush(QColor(tokens.ERROR_TINT))
 _MASK = "●●●●●●"
 
 
@@ -104,8 +110,11 @@ class InventoryEditorDialog(QDialog):
         default_connection: str = "ssh",
         save_dir: Path | None = None,
         source_path: Path | None = None,
+        connection_problem: Callable[[dict[str, str]], Any | None] | None = None,
     ) -> None:
+        """``connection_problem`` says why a row cannot be reached with its connection type."""
         super().__init__(parent)
+        self._connection_problem = connection_problem or (lambda _row: None)
         self.saved_path: Path | None = None
         self.save_dir = save_dir
         self.source_path = source_path
@@ -142,14 +151,9 @@ class InventoryEditorDialog(QDialog):
 
         self.setWindowTitle("장비 목록 편집" if source_path else "장비 목록 만들기")
         self.resize(1080, 560)
-        self._bulk_loading = True
-        self._build_ui()
-        for row in rows:
-            self.add_row(row)
-        if not rows:
-            self.add_row()
         self._bulk_loading = False
-        self._refresh_status()
+        self._build_ui()
+        self.add_rows(rows or [{}])
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -173,7 +177,7 @@ class InventoryEditorDialog(QDialog):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
-        for key, width in (("ip", 130), (DEVICE_COLUMN, 190), ("model", 110), ("connection_type", 90), ("port", 60)):
+        for key, width in (("ip", 130), (DEVICE_COLUMN, 190), ("model", 110), ("connection_type", 115), ("port", 65)):
             self.table.setColumnWidth(self.column_index[key], width)
         secret_delegate = _SecretDelegate(self.table)
         for key in SECRET_COLUMNS:
@@ -263,9 +267,11 @@ class InventoryEditorDialog(QDialog):
         self._refresh_status()
 
     # -- rows -------------------------------------------------------------
-    def _row_defaults(self) -> dict[str, str]:
-        if self.table.rowCount():
-            last = self.row_values(self.table.rowCount() - 1)
+    def _row_defaults(self, above: int | None = None) -> dict[str, str]:
+        """What a new row takes over from the row ``above`` it (default: the last one)."""
+        above = self.table.rowCount() - 1 if above is None else above
+        if above >= 0:
+            last = self.row_values(above)
             defaults = {
                 "vendor": last["vendor"],
                 "os": last["os"],
@@ -282,21 +288,33 @@ class InventoryEditorDialog(QDialog):
         return {}
 
     def add_row(self, values: dict[str, Any] | None = None) -> int:
-        values = dict(values or {})
-        row = self.table.rowCount()
+        self.add_rows([values or {}])
+        return self.table.rowCount() - 1
+
+    def add_rows(self, rows: list[dict[str, Any]]) -> None:
+        """Add rows together: the table is laid out and checked once, not per row."""
+        first = self.table.rowCount()
+        bulk, self._bulk_loading = self._bulk_loading, True
+        self.table.setRowCount(first + len(rows))
+        for row, values in enumerate(rows, start=first):
+            self._fill_row(row, values)
+        self._bulk_loading = bulk
+        self._refresh_status()
+
+    def _fill_row(self, row: int, values: dict[str, Any]) -> None:
         self.table.blockSignals(True)
-        self.table.insertRow(row)
         device_combo = NoWheelComboBox()
         device_combo.setObjectName("inventoryEditorDeviceCombo")
         for vendor, os_name in self._device_types:
             device_combo.addItem(device_label(vendor, os_name), (vendor, os_name))
         vendor = str(values.get("vendor") or self._default_device[0]).strip()
         os_name = str(values.get("os") or self._default_device[1]).strip()
-        index = device_combo.findData((vendor, os_name))
-        if index < 0 and vendor and os_name:
+        # findData() does not find a pair: every box listed its device type twice.
+        if (vendor, os_name) in self._device_types:
+            device_combo.setCurrentIndex(self._device_types.index((vendor, os_name)))
+        elif vendor and os_name:
             device_combo.addItem(device_label(vendor, os_name), (vendor, os_name))
-            index = device_combo.count() - 1
-        device_combo.setCurrentIndex(max(index, 0))
+            device_combo.setCurrentIndex(device_combo.count() - 1)
         device_combo.currentIndexChanged.connect(self._refresh_status)
         self.table.setCellWidget(row, self.column_index[DEVICE_COLUMN], device_combo)
 
@@ -322,9 +340,6 @@ class InventoryEditorDialog(QDialog):
                 item.setToolTip("")
             self.table.setItem(row, self.column_index[key], item)
         self.table.blockSignals(False)
-        if not self._bulk_loading:
-            self._refresh_status()
-        return row
 
     def _sync_default_port(self, combo: QComboBox) -> None:
         for row in range(self.table.rowCount()):
@@ -343,10 +358,10 @@ class InventoryEditorDialog(QDialog):
         return sorted(rows)
 
     def duplicate_selected_rows(self) -> None:
-        for row in self._selected_rows():
-            values = self.row_values(row)
+        copies = [self.row_values(row) for row in self._selected_rows()]
+        for values in copies:
             values["ip"] = _next_ip(values.get("ip", ""))
-            self.add_row(values)
+        self.add_rows(copies)
 
     def delete_selected_rows(self) -> None:
         for row in reversed(self._selected_rows()):
@@ -386,10 +401,12 @@ class InventoryEditorDialog(QDialog):
         start_row = max(self.table.currentRow(), 0)
         start_column = max(self.table.currentColumn(), 0)
         self._bulk_loading = True
+        filled = self.table.rowCount()
+        self.table.setRowCount(max(filled, start_row + len(lines)))
         for offset, line in enumerate(lines):
             row = start_row + offset
-            while row >= self.table.rowCount():
-                self.add_row(self._row_defaults())
+            if row >= filled:
+                self._fill_row(row, self._row_defaults(row - 1))
             for column_offset, value in enumerate(line.split("\t")):
                 column = start_column + column_offset
                 if column >= len(self.columns):
@@ -441,6 +458,10 @@ class InventoryEditorDialog(QDialog):
                     seen_ips.setdefault(ip, row)
             if not values["vendor"] or not values["os"]:
                 found.append((row, DEVICE_COLUMN, f"{number}행: 장비 종류를 고르세요."))
+            problem = self._connection_problem(values)
+            if problem is not None:
+                advice = _SWITCH_TO.get(problem.other) or problem.remedy
+                found.append((row, "connection_type", f"{number}행: {problem.reason} {advice}"))
             try:
                 port = int(values["port"])
             except ValueError:
@@ -494,6 +515,8 @@ class InventoryEditorDialog(QDialog):
                 item = self.table.item(row, self.column_index[key])
                 if item is not None:
                     item.setBackground(_INVALID_BRUSH if (row, key) in flagged else QBrush())
+                else:
+                    mark_missing(self.table.cellWidget(row, self.column_index[key]), (row, key) in flagged)
         self.table.blockSignals(False)
         count = self.table.rowCount()
         if problems:
@@ -519,6 +542,8 @@ class InventoryEditorDialog(QDialog):
             record = {key: values.get(key, "") for key in order}
             record["port"] = int(values["port"]) if values["port"].isdigit() else values["port"]
             records.append(record)
+        import pandas as pd  # loaded on first use: it takes a noticeable part of the start
+
         return pd.DataFrame(records, columns=order)
 
     def save(self) -> Path | None:

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from app.ui.common.theme import APP_STYLE_SHEET
+from app.ui.common.visuals import WireStripe
+from app.utils.app_icon import load_app_icon
+from netops_suite.ui import tokens
 from PySide6.QtCore import QElapsedTimer, QTimer, Qt
 from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (
@@ -23,7 +27,7 @@ class StartupLoadingWindow(QWidget):
         super().__init__(parent)
         self._steps = [
             "실행 환경 확인",
-            "테마와 아이콘 준비",
+            "프로그램 불러오기",
             "설정 파일 준비",
             "서비스 초기화",
             "메인 화면 구성",
@@ -53,7 +57,7 @@ class StartupLoadingWindow(QWidget):
         header = QFrame()
         header.setObjectName("startupHeader")
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(22, 18, 22, 16)
+        header_layout.setContentsMargins(22, 18, 22, 18)
         header_layout.setSpacing(14)
 
         title_stack = QVBoxLayout()
@@ -71,14 +75,21 @@ class StartupLoadingWindow(QWidget):
         version_label.setObjectName("startupVersion")
         version_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
 
+        logo = QLabel()
+        logo.setObjectName("startupLogo")
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo.setPixmap(load_app_icon().pixmap(42, 42))
+        logo.setFixedSize(48, 48)
+        header_layout.addWidget(logo)
         header_layout.addLayout(title_stack, 1)
         header_layout.addWidget(version_label)
         root.addWidget(header)
+        root.addWidget(WireStripe(4))
 
         body = QFrame()
         body.setObjectName("startupBody")
         body_layout = QVBoxLayout(body)
-        body_layout.setContentsMargins(22, 18, 22, 20)
+        body_layout.setContentsMargins(22, 16, 22, 20)
         body_layout.setSpacing(12)
 
         self.stage_label = QLabel("시작 준비 중")
@@ -92,7 +103,7 @@ class StartupLoadingWindow(QWidget):
         self.progress_bar.setObjectName("startupProgress")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        # The 12px bar is too thin for a percentage label; the step list shows progress.
+        # The bar is too thin for a percentage label; the step list shows progress.
         self.progress_bar.setTextVisible(False)
 
         self.step_list = QListWidget()
@@ -125,61 +136,69 @@ class StartupLoadingWindow(QWidget):
         self.step_list.setFixedHeight(rows + 2 * self.step_list.frameWidth() + 4)
 
     def _apply_styles(self) -> None:
+        # The app's style sheet is taken off while the main window is built;
+        # with a copy of its own this window looks the same all the time.
         self.setStyleSheet(
-            """
+            APP_STYLE_SHEET + tokens.fill("""
             QWidget#startupLoadingWindow {
-                background: #fbfbfa;
+                background: @surface@;
             }
             QFrame#startupHeader {
-                background: #f2f1ee;
-                border-bottom: 1px solid #e4e2dd;
+                background: @sidebar@;
+                border: 0;
             }
             QFrame#startupBody {
-                background: #fbfbfa;
+                background: @surface@;
             }
             QLabel#startupTitle {
-                color: #111827;
+                color: @on_accent@;
                 font-size: 20px;
-                font-weight: 700;
+                font-weight: 600;
             }
             QLabel#startupSubtitle,
-            QLabel#startupVersion,
+            QLabel#startupVersion {
+                color: @sidebar_text@;
+            }
+            QLabel#startupLogo {
+                background: @surface@;
+                border-radius: 9px;
+            }
             QLabel#startupDetail {
-                color: #667085;
+                color: @muted@;
             }
             QLabel#startupStage {
-                color: #182230;
+                color: @text@;
                 font-size: 14px;
-                font-weight: 700;
+                font-weight: 600;
             }
             QProgressBar#startupProgress {
-                background: #eef2f6;
-                border: 1px solid #d9e2ec;
-                border-radius: 5px;
-                min-height: 12px;
-                max-height: 12px;
+                background: @line@;
+                border: 0;
+                border-radius: 2px;
+                min-height: 4px;
+                max-height: 4px;
                 text-align: center;
             }
             QProgressBar#startupProgress::chunk {
-                background: #2563eb;
-                border-radius: 5px;
+                background: @accent@;
+                border-radius: 2px;
             }
             QListWidget#startupStepList,
             QPlainTextEdit#startupLog {
-                background: #ffffff;
-                border: 1px solid #e4e7ec;
-                border-radius: 4px;
+                background: @surface@;
+                border: 1px solid @line@;
             }
+            QListWidget#startupStepList { border: 0; }
             QListWidget#startupStepList::item {
                 border-radius: 4px;
                 padding: 6px 8px;
                 margin: 1px 2px;
             }
             QPlainTextEdit#startupLog {
-                color: #475467;
+                color: @muted@;
                 padding: 7px;
             }
-            """
+            """)
         )
 
     def showEvent(self, event) -> None:
@@ -220,7 +239,7 @@ class StartupLoadingWindow(QWidget):
         self._append_log(message, detail)
         QApplication.processEvents()
 
-    def finish_after_minimum(self, minimum_msec: int = 900) -> None:
+    def finish_after_minimum(self, minimum_msec: int = 400) -> None:
         remaining = max(0, minimum_msec - self._elapsed.elapsed())
         if remaining:
             QTimer.singleShot(remaining, self.close)
@@ -240,15 +259,15 @@ class StartupLoadingWindow(QWidget):
             label = str(item.data(Qt.ItemDataRole.UserRole) or "")
             if complete_all or row < self._current_step:
                 status = "완료"
-                color = QColor("#166534")
+                color = QColor(tokens.OK)
                 weight = QFont.Weight.DemiBold
             elif row == self._current_step:
                 status = "진행"
-                color = QColor("#1d4ed8")
+                color = QColor(tokens.ACCENT)
                 weight = QFont.Weight.Bold
             else:
                 status = "대기"
-                color = QColor("#667085")
+                color = QColor(tokens.MUTED)
                 weight = QFont.Weight.Normal
 
             item.setText(f"[{status}] {label}")

@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
@@ -23,14 +22,16 @@ from PySide6.QtWidgets import (
 
 from app.models.result_models import OperationResult
 from app.models.scp_models import ScpProfile, ScpServerRuntime, ScpTransferResult
-from app.ui.common import confirm_risky_action, make_empty_state, make_table_item, set_table_minimums
+from app.ui.common import confirm_risky_action, make_empty_state, set_table_minimums
 from app.ui.dialogs.scp_profile_dialog import ScpProfileDialog
 from app.ui.common.disclosure import CollapsibleSection
 from app.ui.common.required import check_required, required_label
+from app.ui.common.tables import cells_changed_together, write_table_row
 from app.utils.file_utils import open_in_explorer
 from app.utils.log_format import timestamp_lines
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
@@ -64,19 +65,19 @@ class ScpDiagnosticsMixin:
         self.scp_client_host_edit = QLineEdit()
         self.scp_client_host_edit.setPlaceholderText("예: 192.168.0.10 또는 scp.example.com")
         self.scp_client_port_edit = QLineEdit()
-        self.scp_client_port_edit.setPlaceholderText("22")
+        self.scp_client_port_edit.setPlaceholderText("예: 22")
         self.scp_client_port_edit.setToolTip("장비 SSH 포트입니다. 명령줄 scp -P 값과 같습니다. 비우면 22를 씁니다.")
         self.scp_client_username_edit = QLineEdit()
         self.scp_client_username_edit.setPlaceholderText("예: operator")
         self.scp_client_password_edit = QLineEdit()
         self.scp_client_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.scp_client_password_edit.setPlaceholderText("세션 중에만 사용합니다.")
+        self.scp_client_password_edit.setPlaceholderText("세션 중에만 사용합니다")
         self.scp_client_timeout_edit = QLineEdit()
         self.scp_client_timeout_edit.setPlaceholderText("예: 15")
         self.scp_client_remote_path_edit = QLineEdit()
-        self.scp_client_remote_path_edit.setPlaceholderText("업로드 대상 경로. 예: . 또는 /upload")
+        self.scp_client_remote_path_edit.setPlaceholderText("예: . 또는 /upload")
         self.scp_client_local_folder_edit = QLineEdit()
-        self.scp_client_local_folder_edit.setPlaceholderText("다운로드 저장 폴더. 예: C:\\Temp")
+        self.scp_client_local_folder_edit.setPlaceholderText("예: C:\\Temp (다운로드 위치)")
         self.scp_client_local_browse_button = make_action_button("찾기", ActionKind.BROWSE, tooltip="로컬 폴더를 선택합니다.")
         self._set_transfer_field_min_width(
             self.scp_profile_combo,
@@ -123,7 +124,7 @@ class ScpDiagnosticsMixin:
             "SCP 다운로드 원격 경로 목록"
         )
         self.scp_client_remote_sources_edit.setPlaceholderText(
-            "받을 원격 파일이나 폴더를 한 줄에 하나씩 입력하세요. * 와일드카드도 쓸 수 있습니다.\n예:\n/var/log/messages\n/tmp/rotate/*.tar.gz"
+            "예:\n/var/log/messages\n/tmp/rotate/*.tar.gz\n(파일이나 폴더를 한 줄에 하나씩 입력, * 와일드카드 가능)"
         )
         self.scp_client_remote_sources_edit.setMaximumHeight(100)
         connection_layout.addWidget(QLabel("다운로드 원격 경로"))
@@ -228,7 +229,7 @@ class ScpDiagnosticsMixin:
         self.scp_server_bind_host_edit.setPlaceholderText("예: 0.0.0.0")
         self.scp_server_bind_warning_label = QLabel("0.0.0.0 = 모든 네트워크 인터페이스에 공개")
         self.scp_server_bind_warning_label.setWordWrap(True)
-        self.scp_server_bind_warning_label.setStyleSheet("color:#475467;")
+        self.scp_server_bind_warning_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.scp_server_port_edit = QLineEdit()
         self.scp_server_port_edit.setPlaceholderText("예: 2223")
         self.scp_server_root_edit = QLineEdit()
@@ -238,7 +239,7 @@ class ScpDiagnosticsMixin:
         self.scp_server_username_edit.setPlaceholderText("예: netops")
         self.scp_server_password_edit = QLineEdit()
         self.scp_server_password_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.scp_server_password_edit.setPlaceholderText("접속 비밀번호")
+        self.scp_server_password_edit.setPlaceholderText("서버 접속 비밀번호")
         self.scp_server_readonly_combo = NoWheelComboBox()
         self.scp_server_readonly_combo.addItem("읽기/쓰기", False)
         self.scp_server_readonly_combo.addItem("읽기 전용", True)
@@ -412,7 +413,7 @@ class ScpDiagnosticsMixin:
             label.hide()
             return
         label.setText(support.message)
-        label.setStyleSheet("color:#475467;")
+        label.setStyleSheet(f"color:{tokens.MUTED};")
         label.show()
 
     def _show_scp_support_warning(self, title: str, support: OperationResult) -> None:
@@ -504,7 +505,7 @@ class ScpDiagnosticsMixin:
             source=", ".join(remote_sources[:3]) + (" ..." if len(remote_sources) > 3 else ""),
             target=local_folder,
             file_count=len(remote_sources),
-            overwrite_note="로컬 폴더에 같은 이름이 있으면 SCP 동작에 따라 덮어쓸 수 있습니다.",
+            overwrite_note="로컬 폴더에 같은 이름이 있으면, 다 받은 뒤에 새 파일로 바꿉니다. 중간에 끊기면 기존 파일이 그대로 남습니다.",
         ):
             return
 
@@ -562,27 +563,21 @@ class ScpDiagnosticsMixin:
             self.scp_transfer_table.insertRow(row)
             self._scp_transfer_row_map[key] = row
 
-        values = [
-            result.timestamp,
-            result.action,
-            result.source_path,
-            result.target_path,
-            result.size_text,
-            result.progress_text,
-            result.duration_text,
-            f"{result.status}: {result.error}" if result.error else result.status,
+        color = {"완료": tokens.OK, "중지": tokens.WARN, "오류": tokens.ERROR}.get(result.status)
+        cells = [
+            (result.timestamp, None, None),
+            (result.action, None, None),
+            (result.source_path, None, None),
+            (result.target_path, None, None),
+            (result.size_text, None, None),
+            (result.progress_text, None, None),
+            (result.duration_text, None, None),
+            (f"{result.status}: {result.error}" if result.error else result.status, None, color),
         ]
-        for column, value in enumerate(values):
-            item = make_table_item(value)
-            if column == 7:
-                if result.status == "완료":
-                    item.setForeground(QColor("#1b5e20"))
-                elif result.status == "중지":
-                    item.setForeground(QColor("#ef6c00"))
-                elif result.status == "오류":
-                    item.setForeground(QColor("#b71c1c"))
-                    item.setToolTip(result.error)
-            self.scp_transfer_table.setItem(row, column, item)
+        with cells_changed_together(self.scp_transfer_table):
+            write_table_row(self.scp_transfer_table, row, cells)
+        if result.status == "오류":
+            self.scp_transfer_table.item(row, 7).setToolTip(result.error)
         self._update_scp_client_activity_visibility()
 
     def _export_scp_transfer_results(self) -> None:

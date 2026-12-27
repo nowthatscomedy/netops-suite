@@ -17,6 +17,7 @@ except ImportError:  # pragma: no cover - optional dependency guard
 from app.models.result_models import OperationResult
 from app.models.scp_models import ScpTransferResult
 from app.utils.file_utils import AppPaths, execution_environment_label, is_packaged_runtime
+from app.utils.transfer_helpers import IncomingFile, ProgressLimiter, send_small_packets_at_once
 from app.utils.validators import (
     parse_positive_int,
     require_text,
@@ -243,6 +244,7 @@ class ScpClientService:
         except Exception as exc:
             client.close()
             raise RuntimeError(self._connection_failure_message(host, port, exc)) from exc
+        send_small_packets_at_once(client.get_transport().sock)
         return client
 
     def _connection_failure_message(self, host: str, port: int, exc: Exception) -> str:
@@ -361,6 +363,7 @@ class ScpClientService:
         self._expect_ok(channel)
 
         started = time.perf_counter()
+        report = ProgressLimiter()
         transferred = 0
         with local_path.open("rb") as handle:
             while True:
@@ -373,7 +376,8 @@ class ScpClientService:
                 transferred += len(chunk)
                 result.transferred_bytes = transferred
                 result.duration_seconds = time.perf_counter() - started
-                self._emit_transfer(progress_callback, result)
+                if report.due():
+                    self._emit_transfer(progress_callback, result)
 
         channel.sendall(b"\x00")
         self._expect_ok(channel)
@@ -395,11 +399,12 @@ class ScpClientService:
         results.append(result)
         self._emit_log(progress_callback, f"[SCP 다운로드 시작] {remote_source} -> {local_path}")
         started = time.perf_counter()
+        report = ProgressLimiter()
         transferred = 0
         try:
             local_path.parent.mkdir(parents=True, exist_ok=True)
-            channel.sendall(b"\x00")
-            with local_path.open("wb") as handle:
+            with IncomingFile(local_path) as handle:
+                channel.sendall(b"\x00")
                 while transferred < size:
                     if cancel_event is not None and cancel_event.is_set():
                         raise ScpTransferCancelled()
@@ -410,16 +415,15 @@ class ScpClientService:
                     transferred += len(chunk)
                     result.transferred_bytes = transferred
                     result.duration_seconds = time.perf_counter() - started
-                    self._emit_transfer(progress_callback, result)
-            self._expect_ok(channel)
+                    if report.due():
+                        self._emit_transfer(progress_callback, result)
+                self._expect_ok(channel)
             channel.sendall(b"\x00")
         except ScpTransferCancelled:
-            local_path.unlink(missing_ok=True)
             result.status = "중지"
             self._emit_transfer(progress_callback, result)
             raise
         except Exception as exc:
-            local_path.unlink(missing_ok=True)
             result.status = "오류"
             result.error = self._download_error_text(exc)
             self._emit_transfer(progress_callback, result)
