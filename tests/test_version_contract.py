@@ -103,6 +103,8 @@ def test_ci_workflow_runs_full_quality_gates():
     assert "pytest-xdist==" in dev_lock and "pytest-xdist" not in runtime_lock
     assert "-m pytest -q -n 4 --dist loadfile" in workflow
     assert "-m pytest -q -n 4 --dist loadfile" in test_script
+    release = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert "-m pytest -q -n 4 --dist loadfile" in release
     assert "--hash=sha256:" in runtime_lock
     assert "--hash=sha256:" in dev_lock
     assert "cryptography==50.0.0" in runtime_lock
