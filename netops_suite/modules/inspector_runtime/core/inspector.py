@@ -1019,10 +1019,7 @@ class NetworkInspector:
                                 return device, {"error": "작업이 취소되었습니다."}
                             try_again = True
                             continue
-                        elif isinstance(e, (JumpHostError, DeviceLostError)):
-                            return device, {"error": str(e)}
-                        else:
-                            return device, {"error": f"커스텀 핸들러 실행 실패: {str(e)}"}
+                        return device, {"error": str(e).strip() or type(e).__name__}
                     finally:
                         if handler_connected:
                             try:

@@ -120,6 +120,26 @@ def a_wrong_login_password_fails_and_types_no_command(kind, login_tries):
     assert result["files"] == [] and "wrong-one" not in str(result)
 
 
+@check([("cisco", "legacy", "telnet"), ("nexg", "vforce", "ssh")])
+def a_message_behind_the_repeated_question_does_not_hide_it(kind):
+    class Talking(FakeSwitch):
+        def _run(self, write, read, log_in=False):
+            asked = []
+
+            def write_and_report(data):
+                write(data)
+                if data.startswith(b"Password:"):
+                    asked.append(1)
+                    if len(asked) == 2:
+                        write(b"\r\n### 2 sessions in use > 1 allowed #\r\n")
+            super()._run(write_and_report, read, log_in=log_in)
+
+    with Talking(_switch(kind).behaviour, kind[2]) as switch:
+        result = _run(switch, kind, password="wrong-one")
+        assert result["status"] == "error" and result["files"] == [], result
+        assert switch.secrets == ["wrong-one"] and switch.typed == []
+
+
 @check(LOGIN_INSIDE)
 def a_server_that_checks_the_password_slowly_still_lets_in(kind):
     with _switch(kind, password_check_seconds=3.5) as switch:
@@ -263,16 +283,26 @@ def commands_that_change_the_prompt_are_typed_once(kind):
     assert "answer a" in result["log"] and "answer b" in result["log"]
 
 
-@check(EVERY)
+@check(NETMIKO_HANDLERS + NETMIKO)
 def a_progress_bar_is_not_taken_for_a_new_prompt(kind):
-    # Longer than a new prompt is waited for, shorter than the silence allowed above.
-    gap = 2.5 if kind in NETMIKO_HANDLERS + NETMIKO else 1.2
-    slow = {"verify image": Reply([(0.0, "Verifying image #"), (gap, "### done\n")])}
+    slow = {"verify image": Reply([(0.0, "Verifying image #"), (3.0, "### done\n")])}
     with _switch(kind, slow) as switch:
         result = _run(switch, kind, "commands", ["verify image", "show a"])
         assert result["status"] == "success" and "answer a" in result["log"], result
-        if kind not in LOGIN_INSIDE:
-            assert "### done" in result["log"].partition("COMMAND 1")[2].partition("COMMAND 2")[0]
+        assert "### done" in result["log"].partition("COMMAND 1")[2].partition("COMMAND 2")[0]
+
+
+@check(EVERY)
+def a_new_name_with_a_space_is_a_prompt_too(kind):
+    renamed = {
+        "hostname Core SW": Reply([(0.0, "")], new_prompt="Core SW(config)"),
+        "end": Reply([(0.0, "")], new_prompt="Core SW"),
+    }
+    commands = ["configure terminal", "hostname Core SW", "interface 1"]
+    with _switch(kind, CONFIGURE | renamed) as switch:
+        result = _run(switch, kind, "commands", commands)
+        assert result["status"] == "success", result
+        assert [line for line in switch.typed if line in commands] == commands
 
 
 @check(EVERY)

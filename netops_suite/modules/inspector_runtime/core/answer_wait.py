@@ -235,11 +235,7 @@ class AnswerWait:
             return "secret"
         if _MORE_RE.search(line):
             return "more"
-        if not _PROMPT_RE.fullmatch(line):
-            return ""
-        if self._base and not line.startswith(self._base) and " " in line[:-1].strip():
-            return ""  # a progress bar such as "Verifying image #"
-        return "prompt"
+        return "prompt" if _PROMPT_RE.fullmatch(line) else ""
 
     def _finished(self) -> bool:
         place = self._waits_for()

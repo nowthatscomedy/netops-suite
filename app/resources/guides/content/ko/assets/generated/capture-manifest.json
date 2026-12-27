@@ -1553,10 +1553,10 @@
       "fingerprint": {
         "schema_version": 2,
         "algorithm": "sha256",
-        "value": "0ecb3c0bb96a95d936a270728e7321e13c6cc16c864a06bd89e8e7c7cd14b936",
+        "value": "c8b0719a70026f77fb03bcfee1febd580c9f132b1f0737f266bf9eaaca2d5c6b",
         "contract_sha256": "6c720423406a3323689c4219416c490053fb68f26bff97a4e5e7d8d0eaf8851e",
         "handler_sha256": "f9bc0ab22d74342bb5fbb3cd219695bc463d4ddcb79fc9313902bc41ea844fe8",
-        "sources_sha256": "68f522b9b78732c695993c73c14b7f8d818210d5b08c648cace54f9e16c8c9e3",
+        "sources_sha256": "4672e60499cecbae1a1f01b38cf1a6f264b45deff7b618438faba6a56a65b7ae",
         "capture_handler": {
           "name": "inspector_profile_trial",
           "source": "qa/offscreen/harness.py",
@@ -1652,8 +1652,8 @@
           },
           {
             "path": "netops_suite/modules/inspector_runtime/vendors/base.py",
-            "size": 20971,
-            "sha256": "69253dcd6b6fb7b49e2a9e792766bc2fc4c0b3b733e9b7f2c3e9a353db685013"
+            "size": 23689,
+            "sha256": "0d41edaf46395e317228b62c353fc499ab743f4db3b46ac261b596f1c4e3225b"
           }
         ]
       },

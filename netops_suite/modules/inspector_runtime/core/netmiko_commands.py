@@ -25,7 +25,8 @@ LONGEST_ANSWER = 20
 HUNG_UP = "장비가 접속을 끊었습니다"
 
 # Without spaces: "Verifying image #" is a progress bar, not a new prompt.
-_ANY_PROMPT_RE = re.compile(r"(?:^|[\r\n])[^\s#>$]{1,80}[#>$][ \t]*$")
+# Only behind "(config)" and the like, the name in front of it may have some.
+_ANY_PROMPT_RE = re.compile(r"(?:^|[\r\n])(?:[^\s#>$]{1,80}|[^\r\n#>$]{1,80}\([\w./:-]+\))[#>$][ \t]*$")
 _MODE_RE = re.compile(r"(?:\([^()\r\n]*\))?[#>$]$")
 
 
@@ -152,8 +153,8 @@ class PromptedCommands:
                         break
                 if quiet > read_timeout or now - started > read_timeout * LONGEST_ANSWER:
                     raise TimeoutError(
-                        f"장비가 {int(quiet)}초 동안 명령을 끝내지 않았습니다. "
-                        "확인을 묻는 명령인지 장비에 접속해서 확인하세요"
+                        f"장비가 {int(quiet)}초 동안 명령이 끝났다는 표시를 하지 않았습니다. "
+                        "확인을 묻거나 장비 이름을 바꾸는 명령인지 접속해서 확인하세요"
                     )
                 time.sleep(0.05)
         output = conn.normalize_linefeeds(output)

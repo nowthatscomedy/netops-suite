@@ -15,7 +15,6 @@ import re
 from core.answer_wait import POLL_SECONDS, AnswerWait, without_paging
 from core.netmiko_commands import HUNG_UP, hung_up
 from core.ssh_compat import CompatibleSSHClient
-from netmiko.exceptions import NetmikoTimeoutException, ReadException
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +35,7 @@ _TELNET_LOGIN_PATTERNS = [
     re.compile(rb"[#>$]\s*$"),
 ]
 _LOGIN_QUESTION_RE = re.compile(r"(?i)(?:user ?name|login|password)\s*:$")
+_QUESTION_LINE_RE = re.compile(r"(?i)[^\w\r\n]*(?:[\w.-]+ )?(?:user ?name|login|password)\s*:")
 _PROMPT_START_RE = re.compile(r"[^\s#>$%][^#>$]{0,79}([#>$])")
 
 
@@ -49,12 +49,30 @@ class EnableRefusedError(ConnectionError):
 
 def enable_over_netmiko(conn, device: dict) -> None:
     """``conn.enable()``, whose error text is about Netmiko's own arguments."""
+    from netmiko.exceptions import ReadException  # loaded with the connection
+
+    seen: list[str] = []
+    read = getattr(conn, "read_channel", None)
+
+    def read_and_keep() -> str:
+        data = read()
+        if data:
+            seen.append(str(data))
+        return data
+
+    if callable(read):
+        conn.read_channel = read_and_keep
     try:
         conn.enable()
-    except (ValueError, NetmikoTimeoutException, ReadException) as exc:
+    except (ValueError, ReadException) as exc:
         if hung_up(conn):
             raise ConnectionError(HUNG_UP) from exc
-        raise EnableRefusedError(device) from exc
+        if isinstance(exc, ValueError) or _asks_to_log_in("".join(seen[-50:])):
+            raise EnableRefusedError(device) from exc
+        raise
+    finally:
+        if callable(read):
+            conn.read_channel = read
 
 
 def _prompt_sign(text: str, base: str | None = None) -> str:
@@ -72,6 +90,13 @@ def _prompt_sign(text: str, base: str | None = None) -> str:
         if shown:
             return shown.group(1)
     return ""
+
+
+def _asks_to_log_in(text: str) -> bool:
+    """The device asks for an account or a password, perhaps with a message behind it."""
+    return any(_QUESTION_LINE_RE.fullmatch(line.strip()) for line in text.splitlines()) or bool(
+        _LOGIN_QUESTION_RE.search(_last_line(text))
+    )
 
 
 def _last_line(text: str) -> str:
@@ -206,6 +231,8 @@ class CustomDeviceHandler:
 
     def _at_prompt(self, output: str) -> bool:
         """The cursor stands behind a prompt, not at the end of a banner line."""
+        if _last_line(output).startswith("%"):
+            return False  # a message that is still being printed
         return self._answers.complete or output.rstrip(" \t\0").endswith((">", "#", "$"))
 
     def _confirm_login(self, output: str) -> str:
@@ -213,7 +240,7 @@ class CustomDeviceHandler:
         deadline = time.monotonic() + PASSWORD_ANSWER_SECONDS
         quiet_since = time.monotonic()
         while True:
-            if _LOGIN_QUESTION_RE.search(_last_line(output)):
+            if _asks_to_log_in(output):
                 raise ConnectionError(
                     "로그인 실패: 장비가 계정이나 비밀번호를 다시 묻습니다. "
                     "장비 목록의 username과 password 칸을 확인하세요."
@@ -252,7 +279,7 @@ class CustomDeviceHandler:
         let_in: bool | None = None
         while not self._answers.cancelled() and time.monotonic() < deadline:
             last = _last_line(output)
-            if _LOGIN_QUESTION_RE.search(last):
+            if _asks_to_log_in(output):
                 let_in = False
                 break
             if self._at_prompt(output):
