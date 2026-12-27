@@ -65,6 +65,20 @@ def test_release_workflow_gates_publish_and_binds_it_to_checked_out_commit():
     )
 
 
+def test_release_publishes_only_after_the_tests_and_the_build():
+    workflow = yaml.safe_load(Path(".github/workflows/release.yml").read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
+    scripts = {name: "\n".join(step.get("run", "") for step in job["steps"]) for name, job in jobs.items()}
+
+    assert jobs["publish"]["needs"] == ["tests", "build-release"]
+    assert "needs" not in jobs["tests"] and "needs" not in jobs["build-release"]
+    assert "python -m pytest -q" in scripts["tests"]
+    assert ".\\scripts\\build_release.ps1" in scripts["build-release"]
+    assert [name for name, script in scripts.items() if "publish_release.ps1" in script] == ["publish"]
+    # The job that runs the tests cannot change the repository.
+    assert workflow["permissions"] == {"contents": "read"} and "permissions" not in jobs["tests"]
+
+
 def test_release_workflow_does_not_interpolate_contexts_inside_shell_scripts():
     workflow_text = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
     workflow = yaml.safe_load(workflow_text)
