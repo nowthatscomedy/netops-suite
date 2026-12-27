@@ -314,6 +314,9 @@ class OffscreenQaHarness:
     def _flush(self):
         return None
 
+    def _finish_delayed_updates(self):
+        return None
+
     def _capture(self):
         return None
 

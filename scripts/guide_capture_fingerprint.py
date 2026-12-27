@@ -26,6 +26,7 @@ CAPTURE_PIPELINE_METHODS = (
     "_navigate_main",
     "_click_list_row",
     "_flush",
+    "_finish_delayed_updates",
     "_capture",
 )
 HANDLER_RE = re.compile(r"^[a-z][a-z0-9_]*$")

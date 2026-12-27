@@ -15,7 +15,17 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_SCALE_FACTOR", "1")
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QAbstractEventDispatcher,
+    QCoreApplication,
+    QEvent,
+    QEventLoop,
+    QPoint,
+    QRect,
+    Qt,
+    QTimer,
+)
 from PySide6.QtGui import QFont, QFontDatabase, QImage, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -47,6 +57,10 @@ from qa.offscreen.fakes import (
     DeterministicWirelessService,
     install_deterministic_services,
 )
+
+MAX_FLUSH_ROUNDS = 100
+# The program refreshes previews 180 to 250 ms after the last key.
+DELAYED_UPDATE_MS = 300
 
 
 @dataclass(slots=True)
@@ -1848,17 +1862,50 @@ class OffscreenQaHarness:
         self._flush()
 
     def _flush(self) -> None:
+        """Run everything the last action started, without a fixed wait.
+
+        Delayed layouts are zero timers and background jobs run only when a
+        scenario releases them, so an empty event queue means the screen is
+        ready. Timers that fire later are waited for before a capture.
+        """
         if self.app is None:
             return
-        self.app.processEvents()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
-        self.app.processEvents()
-        delay = int(self.config.get("capture_delay_ms", 20) or 20)
-        if delay > 0:
-            QTest.qWait(min(delay, 100))
-        self.app.processEvents()
+        dispatcher = QAbstractEventDispatcher.instance()
+        for _round in range(MAX_FLUSH_ROUNDS):
+            QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+            if not dispatcher.processEvents(QEventLoop.ProcessEventsFlag.AllEvents):
+                break
+
+    def _finish_delayed_updates(self, widget: QWidget) -> None:
+        """Bring up to date what the app itself refreshes a moment later.
+
+        The marks of running jobs in the navigation follow every half second,
+        previews a moment after the last key.
+        """
+        self._require_window()._update_navigation_activity()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            waiting = [
+                timer.remainingTime()
+                for timer in widget.findChildren(QTimer)
+                if timer.isActive() and timer.isSingleShot() and timer.interval() <= DELAYED_UPDATE_MS
+            ]
+            # Qt fades the clear button of a text field in: a picture taken at once shows it half drawn.
+            waiting += [
+                animation.duration() - animation.currentTime()
+                for animation in widget.findChildren(QAbstractAnimation)
+                if animation.state() == QAbstractAnimation.State.Running
+                and 0 <= animation.duration() <= DELAYED_UPDATE_MS
+            ]
+            if not waiting:
+                return
+            QTest.qWait(max(1, min(waiting)))
+            self._flush()
 
     def _capture(self, title: str, widget: QWidget) -> str:
+        self._flush()
+        self._finish_delayed_updates(widget)
+        QTest.qWait(min(int(self.config.get("capture_delay_ms", 20) or 20), 100))
         self._flush()
         pixmap = widget.grab()
         if pixmap.isNull() or pixmap.width() < 100 or pixmap.height() < 100:
