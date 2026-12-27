@@ -326,7 +326,11 @@ def test_home_check_reads_the_address_first_when_it_is_not_known(workspace, monk
     home, tab = workspace.home_page, workspace.interface_tab
     read, checked = [], []
     monkeypatch.setattr(tab, "_start_worker", lambda *_args, **_kwargs: read.append(True))
-    monkeypatch.setattr(workspace, "_start_worker", lambda fn, *args, **_kwargs: checked.append(args))
+    ping = workspace.state.ping_service.run_multi_ping
+    # On Windows the first adapter list is also compared with PowerShell's once.
+    monkeypatch.setattr(
+        workspace, "_start_worker", lambda fn, *args, **_kwargs: checked.append(args) if fn == ping else None
+    )
     home.show_adapter_message(home.START_NOTE)
     assert read == [] and checked == []  # opening the page sends nothing
     home.check_button.click()

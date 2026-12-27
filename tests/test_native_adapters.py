@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -158,7 +159,14 @@ def test_windows_and_powershell_agree_on_this_pc():
     service = NetworkInterfaceService(
         PowerShellService(logging.getLogger("test")), logging.getLogger("test")
     )
-    adapters = list_native_adapters()
-    reference = service.list_adapters_with_powershell()
-    assert adapters and reference
-    assert service._adapter_differences(adapters, reference) == []
+    # A PC that has just started may still be adding adapters (the build machine
+    # creates its container network then), so a difference has to stay.
+    for _attempt in range(5):
+        reference = service.list_adapters_with_powershell()
+        adapters = list_native_adapters()
+        assert adapters and reference
+        differences = service._adapter_differences(adapters, reference)
+        if not differences:
+            break
+        time.sleep(5)
+    assert differences == []
