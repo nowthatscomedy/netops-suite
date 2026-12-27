@@ -27,7 +27,7 @@ def test_public_ip_service_returns_valid_public_ip(monkeypatch):
         captured_timeout.append(timeout)
         return FakeResponse(b"203.0.113.10\n")
 
-    monkeypatch.setattr("app.services.public_ip_service.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("app.services.public_ip_service.open_url", fake_urlopen)
     service = PublicIpService(
         logging.getLogger("test-public-ip"),
         endpoints=(PublicIpEndpoint("test", "https://example.test/ip"),),
@@ -51,7 +51,7 @@ def test_public_ip_service_falls_back_to_next_endpoint(monkeypatch):
             raise error.URLError("offline")
         return FakeResponse(b"2001:db8::1")
 
-    monkeypatch.setattr("app.services.public_ip_service.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("app.services.public_ip_service.open_url", fake_urlopen)
     service = PublicIpService(
         logging.getLogger("test-public-ip"),
         endpoints=(
@@ -72,7 +72,7 @@ def test_public_ip_service_reports_all_failures(monkeypatch):
     def fake_urlopen(req, timeout):
         raise error.URLError("blocked")
 
-    monkeypatch.setattr("app.services.public_ip_service.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("app.services.public_ip_service.open_url", fake_urlopen)
     service = PublicIpService(
         logging.getLogger("test-public-ip"),
         endpoints=(PublicIpEndpoint("blocked", "https://blocked.test/ip"),),

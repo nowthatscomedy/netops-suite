@@ -21,6 +21,7 @@ publishing source archives or Windows installer builds.
 | telnetlib3 | ISC |
 | pyftpdlib | MIT |
 | tftpy | MIT |
+| truststore | MIT |
 | msoffcrypto-tool | MIT |
 | xlrd | BSD |
 | rich | MIT |

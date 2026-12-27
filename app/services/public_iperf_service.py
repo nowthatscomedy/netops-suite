@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from app.models.network_models import PublicIperfServer
 from app.models.result_models import OperationResult
 from app.utils.file_utils import AppPaths, load_json, save_json
+from app.utils.https_utils import open_url
 
 
 class PublicIperfService:
@@ -117,7 +118,7 @@ class PublicIperfService:
     def _download_json(self, url: str) -> list[dict]:
         request = urllib.request.Request(url, headers={"User-Agent": "NetOpsSuite/1.0"})
         try:
-            with urllib.request.urlopen(request, timeout=self.REQUEST_TIMEOUT_SEC) as response:
+            with open_url(request, timeout=self.REQUEST_TIMEOUT_SEC) as response:
                 charset = response.headers.get_content_charset() or "utf-8"
                 payload = response.read().decode(charset, errors="replace")
         except urllib.error.URLError as exc:

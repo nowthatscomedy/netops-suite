@@ -80,6 +80,7 @@
         "installer/netops-suite.iss",
         "scripts/run_dev.ps1",
         "app/services/update_service.py",
+        "app/utils/https_utils.py",
         "app/portable_update.py"
       ],
       "keywords": [
