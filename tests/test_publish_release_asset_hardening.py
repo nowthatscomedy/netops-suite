@@ -54,6 +54,12 @@ def test_asset_upload_has_bounded_retry_and_ambiguous_result_reconciliation():
     assert upload < reconcile < retry
 
 
+def test_uploads_do_not_draw_a_progress_bar():
+    script = _publish_script()
+
+    assert script.index('$ProgressPreference = "SilentlyContinue"') < script.index("-InFile $Path")
+
+
 def test_draft_asset_replacement_stages_then_promotes_then_removes_backup():
     script = _publish_script()
 
