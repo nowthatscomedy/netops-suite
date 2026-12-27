@@ -8,7 +8,8 @@ NexG 장비의 명령어, 파싱 규칙, 핸들러 클래스를 제공합니다.
 from core import telnet_compat as telnetlib
 import logging
 from core.ssh_compat import CompatibleSSHClient
-from vendors.base import CustomDeviceHandler, register_handler, telnet_login
+import time
+from vendors.base import PASSWORD_ANSWER_SECONDS, CustomDeviceHandler, register_handler, telnet_login
 
 logger = logging.getLogger(__name__)
 
@@ -96,37 +97,31 @@ class VForceSSHHandler(CustomDeviceHandler):
             output = self._read_channel()
             self.log_output("초기 응답", output)
             
-            # 비밀번호 프롬프트 확인 및 입력
-            if "Password:" in output or "password:" in output:
-                self.logger.debug("비밀번호 프롬프트 확인됨")
-                self._type(self.device['password'], secret=True)
-                self._pause(2)
-            else:
-                self.logger.warning("비밀번호 프롬프트가 없습니다. 직접 비밀번호 전송 시도")
-                self._type(self.device['password'], secret=True)
-                self._pause(2)
+            # 비밀번호 프롬프트가 늦게 나오는 장비를 기다림
+            deadline = time.monotonic() + PASSWORD_ANSWER_SECONDS
+            nudged = False
+            while "assword:" not in output and not self._at_prompt(output) and time.monotonic() < deadline:
+                if not output.strip() and not nudged:
+                    self._type("")  # 엔터를 눌러야 묻는 장비
+                    nudged = True
+                self._pause(1)
+                output += self._read_channel()
             
-            # 로그인 성공 확인
+            if "assword:" not in output and self._at_prompt(output):
+                self.logger.debug("비밀번호 없이 바로 열린 장비: %s", self.device['ip'])
+                return True
+            if "assword:" not in output:
+                raise ConnectionError("로그인 실패: 장비가 비밀번호를 묻지도, > 나 # 를 보여 주지도 않습니다.")
+            
+            self._type(self.device['password'], secret=True)
+            self._pause(2)
+            
+            # 로그인 성공 확인: 프롬프트가 나와야 로그인된 것
             output = self._read_channel()
             self.log_output("비밀번호 입력 후 응답", output)
-            
-            # 로그인 성공 여부 확인 (프롬프트 확인)
-            if "#" in output or ">" in output:
-                self.logger.debug("로그인 성공: %s", self.device['ip'])
-                return True
-            else:
-                # 추가 출력 확인
-                self._pause(2)
-                extra_output = self._read_channel()
-                self.log_output("추가 대기 후 응답", extra_output)
-                
-                if "#" in extra_output or ">" in extra_output:
-                    self.logger.debug("추가 대기 후 로그인 성공: %s", self.device['ip'])
-                    return True
-                else:
-                    # 로그인 성공 여부 불확실하지만 계속 진행
-                    self.logger.info("프롬프트를 찾을 수 없지만 계속 진행합니다")
-                    return True
+            self._confirm_login(output)
+            self.logger.debug("로그인 성공: %s", self.device['ip'])
+            return True
             
         except Exception as e:
             self.logger.error("VForce SSH 연결 실패: %s", e)
@@ -157,37 +152,21 @@ class VForceSSHHandler(CustomDeviceHandler):
                 log.write("-"*50 + "\n")
                 
         # 현재 프롬프트 확인
-        try:
-            self._type("")
-            self._pause(0.5)
-            output = self._read_channel()
+        self._type("")
+        self._pause(0.5)
+        output = self._read_channel()
+        
+        # '>' 프롬프트이면 enable 모드로 전환 시도
+        if ">" in output and "#" not in output:
+            before = output.strip().splitlines()[-1].strip()
+            self.logger.debug("일반 모드(>)에서 특권 모드(#)로 전환 시도")
+            self._type("enable")
+            self._pause(1)
             
-            # '>' 프롬프트이면 enable 모드로 전환 시도
-            if ">" in output and "#" not in output:
-                self.logger.debug("일반 모드(>)에서 특권 모드(#)로 전환 시도")
-                self._type("enable")
-                self._pause(1)
-                
-                # enable 비밀번호 프롬프트 확인
-                output = self._read_channel()
-                if "Password:" in output:
-                    # enable 비밀번호 전송
-                    if self.device.get('enable_password'):
-                        enable_pwd = self.device['enable_password']
-                    else:
-                        enable_pwd = self.device['password']
-                    
-                    self._type(enable_pwd, secret=True)
-                    self._pause(1)
-                    
-                    # 프롬프트 확인
-                    output = self._read_channel()
-                    if "#" in output:
-                        self.logger.debug("특권 모드 전환 성공")
-                    else:
-                        self.logger.warning("특권 모드 전환 실패")
-        except Exception as e:
-            self.logger.warning("특권 모드 전환 확인 중 오류: %s", e)
+            # enable 비밀번호를 물으면 입력. 틀리면 여기서 실패로 끝남
+            output = self._read_channel()
+            if "password:" in output.lower():
+                self._enter_enable_password(1, self._read_channel, before)
     
     def send_command(self, command, timeout=None):
         """명령어 실행"""
@@ -196,76 +175,71 @@ class VForceSSHHandler(CustomDeviceHandler):
         
         self.log_output(f"명령어 실행: {command}", "")
         
-        try:
-            # 채널 초기화 (기존 출력 비우기)
-            self._read_channel()
+        # 채널 초기화 (기존 출력 비우기)
+        self._read_channel()
+        
+        # 명령어 전송
+        self._type(command)
+        
+        # 명령어 실행 결과 대기 (답이 끝나면 바로 진행)
+        self._pause(timeout)
+        
+        # 출력 수집
+        output = self._read_channel()
+        
+        # 명령어 및 프롬프트 제거 로직
+        lines = output.splitlines()
+        
+        # 'show running-config'와 같은 페이징 명령어를 위한 처리
+        if '--More--' in output:
+            self.logger.debug("페이징 명령어 감지됨, 전체 출력 수집")
+            # 스페이스바를 전송하여 다음 페이지 요청
+            full_output = page_output = output
+            max_pages = 200  # 안전을 위한 최대 페이지 수 제한
             
-            # 명령어 전송
-            self._type(command)
+            for _ in range(max_pages):
+                # 방금 받은 페이지에 More 표시가 있을 때만 계속 넘김
+                if '--More--' in page_output:
+                    # 스페이스바 전송
+                    self._press(" ")
+                    self._pause(1)
+                    page_output = self._read_channel()
+                    full_output += page_output
+                else:
+                    break
             
-            # 명령어 실행 결과 대기 (답이 끝나면 바로 진행)
-            self._pause(timeout)
+            # 전체 출력을 라인 단위로 분할
+            lines = full_output.splitlines()
+        
+        # 출력 처리
+        if len(lines) > 0:
+            # 첫 줄은 명령어 자체이거나 빈 줄일 수 있으므로 검사
+            if command.strip() in lines[0]:
+                lines = lines[1:]  # 명령어 줄 제거
             
-            # 출력 수집
-            output = self._read_channel()
+            # 마지막 줄이 프롬프트인지 확인
+            if lines and ('#' in lines[-1] or '>' in lines[-1]):
+                lines = lines[:-1]  # 프롬프트 줄 제거
             
-            # 명령어 및 프롬프트 제거 로직
-            lines = output.splitlines()
+            # '--More--' 표시가 있는 줄 정리
+            clean_lines = []
+            for line in lines:
+                # '--More--' 제거하고 해당 줄의 나머지 부분만 유지
+                if '--More--' in line:
+                    clean_line = line.split('--More--')[0].strip()
+                    if clean_line:  # 빈 줄이 아니면 추가
+                        clean_lines.append(clean_line)
+                else:
+                    clean_lines.append(line)
             
-            # 'show running-config'와 같은 페이징 명령어를 위한 처리
-            if '--More--' in output:
-                self.logger.debug("페이징 명령어 감지됨, 전체 출력 수집")
-                # 스페이스바를 전송하여 다음 페이지 요청
-                full_output = page_output = output
-                max_pages = 200  # 안전을 위한 최대 페이지 수 제한
-                
-                for _ in range(max_pages):
-                    # 방금 받은 페이지에 More 표시가 있을 때만 계속 넘김
-                    if '--More--' in page_output:
-                        # 스페이스바 전송
-                        self._press(" ")
-                        self._pause(1)
-                        page_output = self._read_channel()
-                        full_output += page_output
-                    else:
-                        break
-                
-                # 전체 출력을 라인 단위로 분할
-                lines = full_output.splitlines()
-            
-            # 출력 처리
-            if len(lines) > 0:
-                # 첫 줄은 명령어 자체이거나 빈 줄일 수 있으므로 검사
-                if command.strip() in lines[0]:
-                    lines = lines[1:]  # 명령어 줄 제거
-                
-                # 마지막 줄이 프롬프트인지 확인
-                if lines and ('#' in lines[-1] or '>' in lines[-1]):
-                    lines = lines[:-1]  # 프롬프트 줄 제거
-                
-                # '--More--' 표시가 있는 줄 정리
-                clean_lines = []
-                for line in lines:
-                    # '--More--' 제거하고 해당 줄의 나머지 부분만 유지
-                    if '--More--' in line:
-                        clean_line = line.split('--More--')[0].strip()
-                        if clean_line:  # 빈 줄이 아니면 추가
-                            clean_lines.append(clean_line)
-                    else:
-                        clean_lines.append(line)
-                
-                # 정리된 출력 합치기
-                cleaned_output = "\n".join(clean_lines)
-            else:
-                cleaned_output = ""
-            
-            self.log_output("출력", cleaned_output)
-            
-            return cleaned_output
-        except Exception as e:
-            self.logger.error("명령어 실행 중 오류: %s", e)
-            self.log_output("명령어 실행 오류", str(e))
-            return f"명령어 실행 오류: {str(e)}"
+            # 정리된 출력 합치기
+            cleaned_output = "\n".join(clean_lines)
+        else:
+            cleaned_output = ""
+        
+        self.log_output("출력", cleaned_output)
+        
+        return cleaned_output
     
     def disconnect(self):
         """SSH 연결 종료"""
@@ -324,15 +298,15 @@ class VForceTelnetHandler(CustomDeviceHandler):
         
         # '>' 프롬프트이면 enable 모드로 전환 시도
         if ">" in output and "#" not in output:
+            before = output.strip().splitlines()[-1].strip()
             self.logger.debug("일반 모드(>)에서 특권 모드(#)로 전환 시도")
             self._type("enable")
             self._pause(1)
             
-            # enable 비밀번호 입력 (있는 경우)
+            # enable 비밀번호 입력 (있는 경우). 틀리면 여기서 실패로 끝남
             output = self._answers.read()
-            if "Password:" in output:
-                self._type(self.device.get('enable_password') or self.device['password'], secret=True)
-                self._pause(2)
+            if "password:" in output.lower():
+                self._enter_enable_password(2, self._answers.read, before)
         
         # 로그에 기록
         if self.session_log_file:

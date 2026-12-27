@@ -10,11 +10,30 @@ from __future__ import annotations
 from contextlib import contextmanager
 import logging
 import re
+import time
 
 logger = logging.getLogger(__name__)
 
 # A large switch needs a while to put its whole configuration together.
 BACKUP_READ_TIMEOUT = 120
+# Silence behind a prompt that ends an answer: behind the prompt known so far,
+# and behind another one (a command such as ``configure terminal`` changes it).
+SAME_PROMPT_QUIET_SECONDS = 0.2
+NEW_PROMPT_QUIET_SECONDS = 2.0
+# A command the user typed may print for this many times its longest silence.
+LONGEST_ANSWER = 20
+HUNG_UP = "장비가 접속을 끊었습니다"
+
+# Without spaces: "Verifying image #" is a progress bar, not a new prompt.
+# Only behind "(config)" and the like, the name in front of it may have some.
+_ANY_PROMPT_RE = re.compile(r"(?:^|[\r\n])(?:[^\s#>$]{1,80}|[^\r\n#>$]{1,80}\([\w./:-]+\))[#>$][ \t]*$")
+_MODE_RE = re.compile(r"(?:\([^()\r\n]*\))?[#>$]$")
+
+
+def hung_up(conn) -> bool:
+    """The device or the network has closed a Netmiko connection."""
+    channel = getattr(conn, "remote_conn", None)
+    return True in (getattr(channel, name, False) for name in ("closed", "eof_received", "eof"))
 
 
 class StoppedByUser(Exception):
@@ -38,17 +57,20 @@ class PromptedCommands:
         self._cut = False  # an answer was given up unfinished
         read = getattr(conn, "read_channel", None)
         write = getattr(conn, "write_channel", None)
-        if cancelled is None or not callable(read):
+        if not callable(read):
             return
         self._cancelled = cancelled
 
         # Netmiko waits for the end of an answer by reading again and again.
         # Failing that read ends the wait, and the close that follows, at once.
         def read_unless_stopped() -> str:
-            if self._cut or (self._waiting and cancelled()):
+            if self._cut or (self._waiting and cancelled is not None and cancelled()):
                 self._cut = True
                 raise StoppedByUser("작업이 취소되었습니다.")
-            return read()
+            data = read()
+            if not data and self._waiting and hung_up(conn):
+                raise ConnectionError(HUNG_UP)
+            return data
 
         def write_unless_cut(data: str) -> None:
             if not self._cut:
@@ -92,6 +114,56 @@ class PromptedCommands:
             self._prompt = ""
             raise
 
+    def type(self, command: str, read_timeout: float = 30, **options) -> str:
+        """``run`` for a command of the user's own, which may change the prompt.
+
+        ``run`` would wait for the prompt before ``configure terminal`` and
+        fail, although the device has already carried the command out.
+        """
+        conn = self.conn
+        if not all(callable(getattr(conn, name, None)) for name in ("read_channel", "write_channel")):
+            return self.run(command, read_timeout=read_timeout, **options)
+        prompt = self._learn_prompt()
+        # The prompt in any mode, followed by something like a log message.
+        prompt_line = re.compile(
+            r"[\r\n]" + re.escape(_MODE_RE.sub("", prompt)) + r"(?:\([^()\r\n]*\))?[#>$]"
+        )
+        with self._answer():
+            conn.clear_buffer()
+            conn.write_channel(conn.normalize_cmd(command))
+            output = ""
+            started = last_data = time.monotonic()
+            while True:
+                data = conn.strip_ansi_escape_codes(conn.read_channel())
+                now = time.monotonic()
+                if data:
+                    output += data
+                    last_data = now
+                    continue
+                quiet = now - last_data
+                line = re.split(r"[\r\n]", output)[-1].strip()
+                if prompt and line == prompt and quiet >= SAME_PROMPT_QUIET_SECONDS:
+                    break
+                if quiet >= NEW_PROMPT_QUIET_SECONDS:
+                    if _ANY_PROMPT_RE.search(output):
+                        self._prompt = line
+                        break
+                    if prompt and prompt_line.search(output):
+                        self._prompt = ""
+                        break
+                if quiet > read_timeout or now - started > read_timeout * LONGEST_ANSWER:
+                    raise TimeoutError(
+                        f"장비가 {int(quiet)}초 동안 명령이 끝났다는 표시를 하지 않았습니다. "
+                        "확인을 묻거나 장비 이름을 바꾸는 명령인지 접속해서 확인하세요"
+                    )
+                time.sleep(0.05)
+        output = conn.normalize_linefeeds(output)
+        if options.get("strip_command", True):
+            output = conn.strip_command(command, output)
+        if options.get("strip_prompt", True):
+            output = output.rpartition("\n")[0]
+        return output
+
     def apply(self, command: str) -> str:
         """Type a session setting such as ``terminal length 0``."""
         if self._learn_prompt():
@@ -105,4 +177,4 @@ class PromptedCommands:
             return self.conn.send_command_timing(command)
 
 
-__all__ = ["BACKUP_READ_TIMEOUT", "PromptedCommands", "StoppedByUser"]
+__all__ = ["BACKUP_READ_TIMEOUT", "PromptedCommands", "StoppedByUser", "hung_up"]

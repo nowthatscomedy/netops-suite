@@ -31,7 +31,7 @@ CASES += [(CISCO, "first"), (CISCO, "confirm"), (TELNET, "last")]
 class RecordingSwitch(FakeSwitch):
     """Also keeps every byte that reaches the device, even while it is busy."""
 
-    def _run(self, write, read):
+    def _run(self, write, read, **options):
         import queue
 
         received: queue.Queue = queue.Queue()
@@ -59,7 +59,7 @@ class RecordingSwitch(FakeSwitch):
                 pass
 
         threading.Thread(target=pump, daemon=True).start()
-        super()._run(quiet_write, lambda _size: received.get())
+        super()._run(quiet_write, lambda _size: received.get(), **options)
 
 
 def _switch(vendor, protocol, replies):

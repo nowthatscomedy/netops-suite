@@ -47,54 +47,48 @@ def parsing_ubiquoss_cpu_usage(output: str) -> str:
         return f"{cpu_usage}%" # 숫자만 반환 후 % 추가
     return "Error: CPU 5min average not found"
 
+_WORKING_RE = re.compile(r"(?i)(?:ok|normal|good)\b")
+_NOT_INSTALLED_RE = re.compile(r"(?i)(?:not[\s-]*(?:present|installed)|absent|empty|none|n/?a)\b|-+$")
+
+
+def _summarize_parts(states: list[tuple[str, str]]) -> str:
+    """OK, or the numbers of the failed parts; empty when none was listed."""
+    if not states:
+        return ""
+    failed = [
+        name for name, state in states
+        if not _WORKING_RE.match(state) and not _NOT_INSTALLED_RE.match(state)
+    ]
+    return "WARN: " + ", ".join(failed) if failed else "OK"
+
+
 def parsing_ubiquoss_fan_status(output: str) -> str:
-    warnings = []
     # 예시: fan-module 1
     #         fan-tray 1 fan-status: OK
     #         fan-tray 2 fan-status: FAIL
-    current_module = None
+    module = ""
+    states = []
     for line in output.splitlines():
-        module_match = re.search(r"fan-module\\s+(\\d+)", line)
+        module_match = re.search(r"fan-module\s+(\d+)", line)
         if module_match:
-            current_module = module_match.group(1)
-            continue
-        
-        status_match = re.search(r"fan-tray\\s+(\\d+)\\s+fan-status:\\s*(?!OK)(\\S+)", line)
-        if status_match and current_module:
-            tray_num = status_match.group(1)
-            # status_val = status_match.group(2) # 상태 값 (e.g., FAIL)
-            warnings.append(f"{current_module}-{tray_num}")
-            
-    if not warnings:
-        return "OK"
-    else:
-        return "WARN: " + ", ".join(warnings)
+            module = module_match.group(1)
+        status_match = re.search(r"fan-tray\s+(\d+)\s+fan-status:\s*(\S.*)", line)
+        if status_match:
+            tray, state = status_match.groups()
+            states.append((f"{module}-{tray}" if module else tray, state))
+    return _summarize_parts(states)
+
 
 def parsing_ubiquoss_power_status(output: str) -> str:
-    warnings = []
     # 예시: power-supply 1
     #         power-supply 1 power-input: AC
     #         power-supply 1 power-output-status: FAIL
-    current_supply = None
-    for line in output.splitlines():
-        supply_match = re.search(r"power-supply\\s+(\\d+)", line)
-        if supply_match:
-            current_supply = supply_match.group(1)
-            # 다음 라인에서 상태를 확인하므로, 여기서는 current_supply만 업데이트
-        
-        # "power-supply X power-output-status: Y" 패턴과 일치하는지 확인
-        # current_supply가 설정된 상태에서만 이 라인을 유효하게 처리
-        if current_supply:
-            status_match = re.search(r"power-supply\\s+" + re.escape(current_supply) + r"\\s+power-output-status:\\s*(?!OK)(\\S+)", line)
-            if status_match:
-                # status_val = status_match.group(1) # 상태 값 (e.g., FAIL)
-                warnings.append(f"{current_supply}-1") # Ubiquoss는 파워 번호가 항상 1로 고정된 것처럼 보임. 예시가 하나뿐이라 일반화.
-                                                      # 만약 파워 번호가 다를 수 있다면, 파싱 로직 수정 필요. 여기서는 일단 1로 가정.
-    
-    if not warnings:
-        return "OK"
-    else:
-        return "WARN: " + ", ".join(warnings)
+    # 전원 장치 안의 번호는 항상 1입니다.
+    return _summarize_parts([
+        (f"{number}-1", state)
+        for number, state in re.findall(r"power-supply\s+(\d+)\s+power-output-status:[ \t]*(\S.*)", output)
+    ])
+
 
 # Ubiquoss 장비 출력 파싱 규칙
 UBIQUOSS_PARSING_RULES = {
@@ -259,38 +253,23 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
         output = self._read_channel()
         self.log_output("enable 명령어 전송 후", output)
 
-        if "Password:" in output or "password:" in output.lower():
-            enable_password = self.device.get('enable_password', self.device.get('password')) # enable_password 없으면 기본 password 사용
-            if not enable_password:
-                self.logger.error("Enable 모드 진입을 위한 비밀번호가 없습니다.")
-                return False
+        if "password:" in output.lower():
+            if not self.enable_secret:
+                raise ConnectionError("장비가 enable 비밀번호를 묻는데 enable_password 칸과 password 칸이 모두 비어 있습니다.")
             
-            self.logger.debug("Enable 비밀번호 입력 시도")
-            self._type(enable_password, secret=True)
-            self._pause(1) # 비밀번호 입력 후 프롬프트 변경 대기
-            
-            # 프롬프트 확인을 위해 추가 데이터 읽기
-            # clear buffer before finding prompt
-            self._read_channel() # 기존 버퍼 클리어
-            self._type("") # 엔터 보내서 프롬프트 유도
-            self._pause(0.5)
-            final_output = self._read_channel()
-            self.log_output("Enable 비밀번호 입력 후 프롬프트 확인", final_output)
-
-            if final_output.strip().endswith('#'):
-                self.prompt_char = '#'
-                self.logger.info("Enable 모드 진입 성공 (# 프롬프트 확인)")
-                # 페이징 비활성화 시도
-                self._type("terminal length 0") # Ubiquoss에서 이 명령어가 동작하는지 확인 필요
-                self._pause(0.5)
-                self.log_output("terminal length 0 명령어 실행 시도", self._read_channel())
-                return True
-            else:
-                self.logger.error("Enable 모드 진입 실패: # 프롬프트를 찾을 수 없습니다. 최종 출력: %s", final_output)
-                return False
-        else:
+            # 비밀번호가 틀리면 여기서 실패로 끝남
+            self._enter_enable_password(1, self._read_channel)
+        elif not output.strip().endswith('#'):
             self.logger.error("Enable 모드 진입 실패: 'Password:' 프롬프트를 찾을 수 없습니다. 출력: %s", output)
             return False
+        
+        self.prompt_char = '#'
+        self.logger.info("Enable 모드 진입 성공 (# 프롬프트 확인)")
+        # 페이징 비활성화 시도
+        self._type("terminal length 0") # Ubiquoss에서 이 명령어가 동작하는지 확인 필요
+        self._pause(0.5)
+        self.log_output("terminal length 0 명령어 실행 시도", self._read_channel())
+        return True
     
     def send_command(self, command, timeout=None):
         """명령어 실행 (페이징 처리 포함)"""
@@ -413,16 +392,13 @@ class UbiquossE4020Handler(CustomDeviceHandler):
         self._type("enable")
         self._pause(1)
         
-        # Enable 비밀번호 입력 (있는 경우) - str()로 명시적 변환
-        if self.device.get('enable_password'):
-            asked = self._answers.read()
-            # 비밀번호 없이 특권 모드로 들어간 장비에 비밀번호를 명령으로 입력하지 않음
-            if not asked.rstrip().endswith("#"):
-                if "password:" not in asked.lower():
-                    self.tn.read_until(b"Password:", timeout=10)
-                    self._answers.note("Password:")
-                self._type(self.device['enable_password'], secret=True)
-                self._pause(2)
+        # 비밀번호를 물을 때만 입력. 비밀번호 없이 특권 모드로 들어간 장비에는 명령으로 입력하지 않음
+        asked = self._answers.read()
+        if "password:" not in asked.lower() and not self._at_prompt(asked):
+            asked += self.tn.read_until(b"Password:", timeout=10).decode("utf-8", errors="ignore")
+            self._answers.note(asked)
+        if "password:" in asked.lower():
+            self._enter_enable_password(2, self._answers.read)
         
         # terminal length 0 명령어 실행 (스크롤 없이 전체 출력)
         self._type("terminal length 0")

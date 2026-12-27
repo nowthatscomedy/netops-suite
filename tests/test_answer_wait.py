@@ -450,6 +450,9 @@ def test_a_finished_device_is_only_paused_for_when_it_is_signed_in_to_again(
                 left[0] -= 1
                 raise ConnectionError("session limit")
 
+        def lost_reason(self):
+            return ""
+
         def __getattr__(self, _name):
             return lambda *_args, **_options: "output"
 

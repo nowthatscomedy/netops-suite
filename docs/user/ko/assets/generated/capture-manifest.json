@@ -1553,10 +1553,10 @@
       "fingerprint": {
         "schema_version": 2,
         "algorithm": "sha256",
-        "value": "04eb015d6bce933464181b49bc897462271ce38689d8ed1bb16ec94163a3f83a",
+        "value": "c8b0719a70026f77fb03bcfee1febd580c9f132b1f0737f266bf9eaaca2d5c6b",
         "contract_sha256": "6c720423406a3323689c4219416c490053fb68f26bff97a4e5e7d8d0eaf8851e",
         "handler_sha256": "f9bc0ab22d74342bb5fbb3cd219695bc463d4ddcb79fc9313902bc41ea844fe8",
-        "sources_sha256": "96a71f7f69a50062e800b1bb6b027cb5b1bb9eabdf0443bfb49879bb23c8e6a7",
+        "sources_sha256": "4672e60499cecbae1a1f01b38cf1a6f264b45deff7b618438faba6a56a65b7ae",
         "capture_handler": {
           "name": "inspector_profile_trial",
           "source": "qa/offscreen/harness.py",
@@ -1632,8 +1632,8 @@
           },
           {
             "path": "app/ui/dialogs/inspector_profile_dialog.py",
-            "size": 95296,
-            "sha256": "87104f1d7e3f066c54c69db2cc11dd80c3ddfa550f1dca8ac3b2f7f088d57202"
+            "size": 97330,
+            "sha256": "f1f6acf950332c9dc9e6d4a98516f7857b55c062a765e0361d8aaaa25342cf51"
           },
           {
             "path": "netops_suite/modules/inspector/extraction_suggest.py",
@@ -1647,13 +1647,13 @@
           },
           {
             "path": "netops_suite/modules/inspector_runtime/core/ssh_diagnostics.py",
-            "size": 10385,
-            "sha256": "690f86a91e2182190be2a333d84da0066df7bd98719a9ce70225fcbbadfad3cd"
+            "size": 10798,
+            "sha256": "9f81c9bf080a7fd8fa4112de745e36ffc80cd75094eff5aa466ad28d9e944e40"
           },
           {
             "path": "netops_suite/modules/inspector_runtime/vendors/base.py",
-            "size": 16064,
-            "sha256": "78f41d39ae59744c35eb52dea1bb4c1bb5dc1113679f34b71952182e4c2df078"
+            "size": 23689,
+            "sha256": "0d41edaf46395e317228b62c353fc499ab743f4db3b46ac261b596f1c4e3225b"
           }
         ]
       },
@@ -1700,10 +1700,10 @@
       "fingerprint": {
         "schema_version": 2,
         "algorithm": "sha256",
-        "value": "460e39b68d41f07e8a93d40dc7bb102a4155e8614d52295bb398068af1b26ad2",
+        "value": "c0a7455686cabf9b7289172cdbafacd90666fbb17cf7223b1c6b1ea0748d1239",
         "contract_sha256": "b9174d7bda373357f46e580eb16e6db8fbbd1a07302866d3d005abf9701cbcec",
         "handler_sha256": "614acd67d417680962a963cc08d4d15207340b013f6549d31d0d26cc77bc1631",
-        "sources_sha256": "42bae3bb48eeb2a77d82fbaa8ea2fdbfa3797d72c17ba9e89f66cb2884b517a0",
+        "sources_sha256": "fc346c7c1dab65957c7d5ec45a9ce986bd4b26867a769fee25ac99187363c205",
         "capture_handler": {
           "name": "inspector_profile_columns",
           "source": "qa/offscreen/harness.py",
@@ -1775,8 +1775,8 @@
           },
           {
             "path": "app/ui/dialogs/inspector_profile_dialog.py",
-            "size": 95296,
-            "sha256": "87104f1d7e3f066c54c69db2cc11dd80c3ddfa550f1dca8ac3b2f7f088d57202"
+            "size": 97330,
+            "sha256": "f1f6acf950332c9dc9e6d4a98516f7857b55c062a765e0361d8aaaa25342cf51"
           },
           {
             "path": "netops_suite/modules/inspector/extraction_suggest.py",
@@ -1840,10 +1840,10 @@
       "fingerprint": {
         "schema_version": 2,
         "algorithm": "sha256",
-        "value": "d63bbb544756d6e55ddaed4861e2db19bd3e4386273b89df1d58d577fde848f7",
+        "value": "8c60d23f022b1bb1325c0e4bbc55501dfaec1ac35d36c9730ecbe2b113f11e0b",
         "contract_sha256": "28e2ab76d4fd3f5292572ae4a801c59131e79e58c0b93bf77a47448306f85485",
         "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
-        "sources_sha256": "925eec5e2c53f7232d153ae16c317027da6dab296f932b659e538d8914360d5b",
+        "sources_sha256": "f5401f5382f85359092de90615ea5a48cf2cd083c5e1aae1e99eed36b5f85a3e",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -1977,8 +1977,8 @@
           },
           {
             "path": "netops_suite/modules/config_builder/switch_configurator/desktop_impl.py",
-            "size": 224552,
-            "sha256": "bc3b8f043606326c52a6660aa04da9cc80512d8069f7d96bc27152e14f2155d1"
+            "size": 224668,
+            "sha256": "7e0d83fa3f182a59dbefa53223d99627efad754064109b98dc3214c9a4ed811a"
           },
           {
             "path": "netops_suite/ui/actions.py",

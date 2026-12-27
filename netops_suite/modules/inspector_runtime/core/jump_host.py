@@ -1190,6 +1190,13 @@ class JumpedDeviceHandler(GenericParamikoHandler):
         self._stop_if_lost(output)
         return output
 
+    def lost_reason(self) -> str:
+        return ""  # send_command raises when the device is gone
+
+    @property
+    def answer_unfinished(self) -> bool:
+        return False  # ... and when it falls silent
+
     def _stop_if_lost(self, output: str, command: str = "") -> None:
         """Raise when the shell is back on the jump host; never type on."""
         if not self._hopped or not self.session.at_jump_host(output, self.prompt or self.session.hop_prompt):

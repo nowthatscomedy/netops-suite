@@ -920,6 +920,7 @@
         "netops_suite/modules/inspector/backup_compare.py",
         "netops_suite/modules/inspector_runtime/core/file_handler.py",
         "netops_suite/modules/inspector_runtime/core/i18n.py",
+        "netops_suite/modules/inspector_runtime/core/answer_check.py",
         "netops_suite/modules/inspector_runtime/core/answer_wait.py",
         "netops_suite/modules/inspector_runtime/core/netmiko_commands.py",
         "netops_suite/modules/inspector_runtime/core/connection_choice.py"

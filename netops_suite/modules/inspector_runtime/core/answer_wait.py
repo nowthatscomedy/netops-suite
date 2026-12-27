@@ -94,6 +94,8 @@ class AnswerWait:
         self._last_data = time.monotonic()
         self._error: Exception | None = None
         self._patience = UNFINISHED_SILENCE_SECONDS
+        self._gave_up = False
+        self._asked = False  # something was typed whose answer is expected
         # Set by the engine: whether the user stopped the run.
         self.cancelled: Callable[[], bool] = lambda: False
         self.interrupted = False  # a wait ended for that reason
@@ -103,6 +105,31 @@ class AnswerWait:
         """The device shows ``--More--`` and waits for a key."""
         return self._ready and self._waits_for() == "more"
 
+    @property
+    def complete(self) -> bool:
+        """The last answer ended at a prompt or a question."""
+        return self._ready
+
+    @property
+    def base(self) -> str | None:
+        """The device's prompt without its last character, once it is known."""
+        return self._base
+
+    @property
+    def nothing_came(self) -> bool:
+        """Not even the echo of what was typed last has arrived."""
+        return self._asked and not self._ready and not self._text
+
+    @property
+    def gave_up(self) -> bool:
+        """The device fell silent in the middle of its last answer."""
+        return self._gave_up and not self._ready
+
+    @property
+    def broken(self) -> bool:
+        """Reading from the device failed: the session is over."""
+        return self._error is not None
+
     # -- what the handler does ---------------------------------------------
     def sent(self, line: str, *, secret: bool = False) -> None:
         """Note a line that is being typed; its answer starts here."""
@@ -111,6 +138,8 @@ class AnswerWait:
         self._text = ""
         self._echo = None if secret else _BLANK_RE.sub("", line)
         self._echo_seen = False
+        self._gave_up = False
+        self._asked = True
 
     def pause(self, seconds: float) -> bool:
         """Wait up to ``seconds`` for the answer; True when it is complete."""
@@ -160,6 +189,7 @@ class AnswerWait:
         """Tell it what a login step read directly from the device."""
         self._text = text
         self._echo = None
+        self._asked = False
         self._certain = True
         self._look()
 
@@ -235,6 +265,7 @@ class AnswerWait:
             # It asked something else than a prompt. Do not lose the time
             # again on its next commands.
             self._patience = 1.0
+            self._gave_up = True
             return False
         return True
 

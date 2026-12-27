@@ -180,12 +180,14 @@ class IperfService:
         if not self.managed_install_supported():
             return False
 
+        # "winget upgrade --id ..." would install the update. This only lists it.
         command = [
             "winget",
-            "upgrade",
+            "list",
             "--id",
             self.WINGET_PACKAGE_ID,
             "--exact",
+            "--upgrade-available",
             "--accept-source-agreements",
             "--disable-interactivity",
         ]
@@ -194,15 +196,8 @@ class IperfService:
 
         if completed.returncode == 0 and self.WINGET_PACKAGE_ID.lower() in output.lower():
             return True
-
-        if self._is_no_upgrade_result(output):
-            return False
-
-        self.logger.info(
-            "Could not confirm managed iperf3 upgrade state from winget output. rc=%s output=%s",
-            completed.returncode,
-            output,
-        )
+        # winget also ends with an error code when nothing is listed.
+        self.logger.info("No newer iperf3 listed by winget. rc=%s output=%s", completed.returncode, output)
         return False
 
     def managed_install_state(self) -> dict[str, object]:

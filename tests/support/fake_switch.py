@@ -21,6 +21,12 @@ class Reply:
 
     pieces: list[tuple[float, str]]
     prompt: bool = True
+    # What follows instead of the prompt: the session is closed, or the device
+    # stays connected but never prints anything again.
+    hang_up: bool = False
+    dead: bool = False
+    # The host name in the prompt from now on, such as ``SW1(config)``.
+    new_prompt: str = ""
 
 
 @dataclass
@@ -42,6 +48,17 @@ class SwitchBehaviour:
     shell_password: bool = False
     # Text printed by itself right after a prompt, such as a log message.
     noise_after_prompt: str = ""
+    # Telnet asks for the user name first.
+    ask_username: bool = False
+    # How often a wrong login password may be tried before the session ends.
+    login_tries: int = 3
+    # Seconds the device needs to check a password.
+    password_check_seconds: float = 0.0
+    # The device asks for the enable password again instead of giving up.
+    enable_asks_again: bool = False
+    enable_asks: bool = True  # False: ``enable`` needs no password
+    # Commands that only work after ``enable``.
+    privileged: tuple[str, ...] = ()
 
 
 class _Line:
@@ -53,11 +70,13 @@ class _Line:
         self.read = read
         self.enabled = behaviour.start_enabled
         self.typed: list[str] = []
+        self.secrets: list[str] = []
+        self.name = behaviour.hostname
         self._after_return = False
 
     @property
     def prompt(self) -> str:
-        return self.behaviour.hostname + ("#" if self.enabled else ">")
+        return self.name + ("#" if self.enabled else ">")
 
     def _show_prompt(self) -> None:
         self.write(self.prompt)
@@ -99,12 +118,56 @@ class _Line:
                     return
                 self.write("\r         \r")
 
+    def _read_secret(self) -> str | None:
+        secret = self._read_line(echo=False)
+        if secret is not None:
+            self.secrets.append(secret)
+            time.sleep(self.behaviour.password_check_seconds)
+        return secret
+
+    def log_in(self) -> bool:
+        """Ask for the login password inside the session."""
+        behaviour = self.behaviour
+        for attempt in range(behaviour.login_tries):
+            if attempt:
+                self.write("\r\n% Login invalid\r\n\r\n")
+            if behaviour.ask_username:
+                self.write("Username: ")
+                if self._read_line(echo=True) is None:
+                    return False
+            self.write("Password: ")
+            secret = self._read_secret()
+            if secret is None:
+                return False
+            if secret == behaviour.password:
+                self.write("\r\n")
+                return True
+        self.write("\r\n% Bad passwords\r\n")
+        return False
+
+    def _enter_enable(self) -> bool:
+        """The answer to ``enable``; False when the session ended."""
+        behaviour = self.behaviour
+        if not behaviour.enable_asks:
+            self.enabled = True
+            return True
+        for _attempt in range(3 if behaviour.enable_asks_again else 1):
+            self.write("Password: ")
+            secret = self._read_secret()
+            if secret is None:
+                return False
+            self.write("\r\n")
+            self.enabled = secret == behaviour.enable_password
+            if self.enabled:
+                break
+        else:
+            self.write("% Access denied\r\n")
+        return True
+
     def run(self) -> None:
         behaviour = self.behaviour
-        if behaviour.shell_password:
-            self.write("Password:")
-            if self._read_line(echo=False) is None:
-                return
+        if behaviour.shell_password and not self.log_in():
+            return
         self.write(behaviour.banner)
         self.write("\r\n")
         self._show_prompt()
@@ -117,12 +180,10 @@ class _Line:
             if command == "exit":
                 return
             if command == "enable" and not self.enabled:
-                self.write("Password: ")
-                secret = self._read_line(echo=False)
-                if secret is None:
+                if not self._enter_enable():
                     return
-                self.write("\r\n")
-                self.enabled = secret == behaviour.enable_password
+            elif command in behaviour.privileged and not self.enabled:
+                self.write("% Invalid input detected at '^' marker.\r\n")
             elif command:
                 reply = behaviour.replies.get(command, "")
                 if isinstance(reply, str):
@@ -130,6 +191,13 @@ class _Line:
                 for wait, text in reply.pieces:
                     time.sleep(wait)
                     self._send_body(text.replace("\n", "\r\n"))
+                self.name = reply.new_prompt or self.name
+                if reply.hang_up:
+                    return
+                while reply.dead and self.read(1):
+                    pass
+                if reply.dead:
+                    return
                 if not reply.prompt:
                     continue
             self._show_prompt()
@@ -240,24 +308,23 @@ class FakeSwitch:
             connection.sendall(data)
 
         try:
-            write(b"\r\nPassword: ")
-            line = b""
-            while not line.endswith(b"\n"):
-                byte = read(1)
-                if not byte:
-                    return
-                line += byte
             write(b"\r\n")
-            self._run(write, read)
+            self._run(write, read, log_in=True)
             connection.close()
         except OSError:
             pass
 
-    def _run(self, write, read) -> None:
+    @property
+    def secrets(self) -> list[str]:
+        """Every password that was typed where one was asked for."""
+        return [secret for session in self.sessions for secret in session.secrets]
+
+    def _run(self, write, read, log_in: bool = False) -> None:
         session = _Line(
             self.behaviour,
             lambda text: write(text.encode("utf-8")) if text else None,
             lambda size: read(size).decode("utf-8", errors="ignore"),
         )
         self.sessions.append(session)
-        session.run()
+        if not log_in or session.log_in():
+            session.run()
