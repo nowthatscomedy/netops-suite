@@ -13,7 +13,7 @@ def test_version_contract():
 
 def test_the_version_number_stands_in_one_file_only():
     """A release then needs one edit, and none in a workflow file, which some tools may not write."""
-    places = [Path("README.md"), *Path(".github").rglob("*.yml"), *Path("scripts").glob("*"), *Path("installer").glob("*")]
+    places = [Path("README.md"), Path("CONTRIBUTING.md"), *Path(".github").rglob("*.yml"), *Path("scripts").glob("*"), *Path("installer").glob("*")]
     repeated = [str(path) for path in places if path.is_file() and source_version in path.read_text(encoding="utf-8", errors="replace")]
 
     assert repeated == []
@@ -191,6 +191,7 @@ def test_installer_and_repository_release_safety_contract():
     installer = Path("installer/netops-suite.iss").read_text(encoding="utf-8")
     gitignore = Path(".gitignore").read_text(encoding="utf-8")
     readme = Path("README.md").read_text(encoding="utf-8")
+    contributing = Path("CONTRIBUTING.md").read_text(encoding="utf-8")
     integration_readme = Path("README_NETOPS_SUITE.md").read_text(encoding="utf-8")
 
     assert "MinVersion=10.0.17763" in installer
@@ -198,10 +199,10 @@ def test_installer_and_repository_release_safety_contract():
     assert "RedirectionGuard=yes" in installer
     for secret_pattern in ("*.pfx", "*.p12", "*.pvk", "*.key", "*.pem"):
         assert secret_pattern in gitignore
-    assert "-Version X.Y.Z -Clean" in readme
-    assert "Windows 10 버전 1809(빌드 17763) 이상" in readme
-    assert "공식 GitHub 릴리즈는 기본적으로 Windows 코드서명을 필수로 검증" in readme
-    assert "allow_unsigned_release" in readme
+    assert "-Version X.Y.Z -Clean" in contributing
+    assert "64비트 Windows 10(1809) 이상" in readme
+    assert "공식 GitHub 릴리즈는 기본적으로 Windows 코드서명을 필수로 검증" in contributing
+    assert "allow_unsigned_release" in contributing
     assert "75 passed" not in integration_readme
 
 
