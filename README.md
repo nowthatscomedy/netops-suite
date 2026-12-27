@@ -1,69 +1,56 @@
 # NetOps Suite
 
-NetOps Suite는 Windows 현장 네트워크 작업을 한 앱에서 처리하기 위한 PySide6 기반 GUI 도구입니다.
-기존 `netops-toolkit`, `netops-inspector`, `switch-config-builder` 기능을 통합해 인터페이스 설정, 진단, 파일 전송, 성능 테스트, 장비 점검, 설정 생성까지 한 화면에서 사용할 수 있게 정리했습니다.
+네트워크 엔지니어가 현장에서 쓰는 Windows 프로그램입니다. 연결 문제를 확인하고, 여러 장비를 한 번에 점검·백업하고, 장비에 넣을 설정 명령을 만들고, 파일을 주고받는 일을 한 앱에서 합니다.
 
-## 시스템 요구사항
+![시작 화면](docs/user/ko/assets/generated/home-overview.png)
 
-- 64비트 Windows 10 버전 1809(빌드 17763) 이상
-- 공식 릴리스 빌드 환경: Python 3.11, Inno Setup 6
+## 설치
 
-## 사용자 가이드
+64비트 Windows 10 버전 1809(빌드 17763) 이상에서 동작합니다. [최신 버전 받기](https://github.com/nowthatscomedy/netops-suite/releases/latest)에서 둘 중 하나를 고릅니다.
 
-앱의 사이드바 `도움말` 또는 `F1`을 누르면 현재 화면에 맞는 오프라인 가이드를
-열 수 있습니다. 저장소에서는 [처음 시작하기](docs/user/ko/getting-started.md)에서
-기능별 가이드로 이동할 수 있습니다.
+| 파일 | 쓰는 방법 | 설정과 결과가 저장되는 곳 |
+| --- | --- | --- |
+| `NetOpsSuite-setup-<버전>.exe` | 실행해서 설치합니다. | `%LOCALAPPDATA%\NetOps Suite` |
+| `NetOpsSuite-portable-<버전>.zip` | 압축을 풀고 `NetOpsSuite.exe`를 실행합니다. USB에 담아 쓸 수 있습니다. | 압축을 푼 폴더의 `data` |
 
-## 주요 기능
+지금 게시된 파일에는 코드 서명이 없어서 Windows가 `알 수 없는 게시자` 경고를 표시할 수 있습니다. 이 저장소의 Releases에서 받은 파일인지 확인하고, 필요하면 함께 게시된 `SHA256SUMS.txt`와 파일의 SHA-256 값을 비교하세요.
 
-### 인터페이스
+## 업데이트
 
-- Windows 네트워크 어댑터 조회
-- DHCP / 고정 IP 전환
-- 게이트웨이 / DNS 적용
-- IP 프로파일 저장, 수정, 삭제, 재적용
+`설정 > 프로그램 > 업데이트 확인`을 누릅니다. 새 버전이 있으면 파일을 받아 SHA-256을 확인한 뒤, 설치본은 설치 프로그램을 실행하고 포터블(v1.6.0 이상)은 그 폴더의 프로그램 파일을 바꿉니다. 설정과 결과는 그대로 남습니다.
 
-### 진단
+**v1.8.0 이하에서 `업데이트 확인 실패`가 나온다면** PC에 남은 만료된 옛 인증서 때문일 수 있습니다. [최신 버전](https://github.com/nowthatscomedy/netops-suite/releases/latest)을 한 번만 직접 설치하면 다음부터는 앱 안에서 업데이트할 수 있습니다.
 
-- 서브넷 계산
-- ARP 스캔
-- MAC / BSSID 기반 OUI 벤더 조회
-- Ping / TCPing / nslookup / tracert / pathping
-- DNS 캐시 비우기
-- Ping / TCP 결과 CSV export와 개별 로그 저장
+- 설치본: 앱을 끄고 새 `NetOpsSuite-setup-<버전>.exe`를 실행합니다.
+- 포터블: 앱을 끄고, 쓰던 폴더의 `NetOpsSuite.exe`와 `_internal` 폴더를 지운 뒤 새것을 넣습니다. `data` 폴더는 그대로 둡니다.
 
-### 무선
+## 할 수 있는 일
 
-- 현재 Wi-Fi 상태 조회
-- 주변 AP 스캔
-- SSID, BSSID, 채널, 밴드, 보안, 신호, 속도 표시
-- 검색, 정렬, 자동 새로고침
-- OUI 기반 AP 벤더 표시
+| 화면 | 하는 일 |
+| --- | --- |
+| `시작` | 이 PC, 게이트웨이, DNS 서버 중 어디까지 연결되는지 확인하고, 최근 결과 파일을 엽니다. |
+| `내 PC 네트워크` | 어댑터의 주소를 보고 DHCP나 수동 IP, 게이트웨이, DNS를 적용합니다. 자주 쓰는 설정은 IP 프로파일로 저장합니다. |
+| `연결 진단` | 멀티 Ping, 포트 확인(TCPing), DNS 조회, 경로 추적, 대역폭 측정(iperf3), 같은 대역 장비 찾기(ARP), 서브넷 계산, MAC 제조사 조회(OUI)를 합니다. |
+| `Wi-Fi 확인` | 현재 연결의 신호와 속도, 주변 AP의 채널·대역·보안·제조사를 봅니다. |
+| `장비 점검·백업` | Excel 장비 목록으로 여러 장비를 점검하고, 설정을 백업하고, 명령을 한꺼번에 입력합니다. |
+| `설정 명령 만들기` | 장비별 값과 프로파일로 CLI를 만들어 미리 보고 저장합니다. 장비 점검·백업으로 보내 실행할 수도 있습니다. |
+| `파일 전송` | FTP, FTPS, SFTP, SCP, TFTP로 파일을 주고받거나 이 PC에서 임시 서버를 엽니다. |
 
-### 전송 / 성능
+화면마다 쓰는 방법은 앱에서 `도움말`이나 `F1`을 누르면 나옵니다. 인터넷이 없어도 볼 수 있습니다. 저장소에서는 [시작](docs/user/ko/getting-started.md)부터 읽으면 됩니다.
 
-- FTP / FTPS / SFTP / SCP / TFTP 클라이언트
-- FTP / SCP / TFTP 임시 서버
-- 전송 프로파일 관리
-- iperf3 클라이언트 / 서버 모드
-- winget 기반 iperf3 설치 / 업데이트 보조
-- 공개 iperf3 서버 목록 캐시
+### 장비 점검·백업에서 되는 것
 
-### 장비 점검
+![장비별 성공과 실패](docs/user/ko/assets/generated/inspector-run-results.png)
 
-- Excel 장비 목록 불러오기와 스키마 검증, 앱 안의 표에서 장비 목록 만들기·편집
-- Excel의 빈 계정 칸에 적용하는 공통 계정(저장하지 않음)
-- SSH / Telnet 기반 점검, 백업, 점검+백업
-- 방화벽·서버(경유 장비)에 먼저 접속한 뒤 그 CLI에서 내부 관리망 장비로 차례로 들어가 점검
-- 백업할 때 장비별로 이전 백업과 비교하고 바뀐 줄 보기
-- 직접 입력 / TXT / Excel 명령 일괄 입력
-- 명령 일괄 입력의 장비별 Excel 변수 치환
-- 설정 명령 만들기에서 보낸 장비별 CLI를 같은 IP 장비에 실행
-- 진행 막대, 장비별 성공·실패 표, 실패한 장비만 다시 실행
-- 장비별 세션 로그
-- 결과 Excel, 설정 백업 TXT, raw command output 저장
-- 벤더 / 모델 / OS별 점검 프로파일 작성과 장비 목록의 장비로 시험
-- 줄 번호 / 값 번호 기반 쉬운 파싱과 정규식 / Python 고급 추출 지원
+- 장비 목록은 Excel 파일을 열거나 앱 안의 표에서 만듭니다. 비어 있는 계정 칸에는 공통 계정을 쓸 수 있고, 이 계정은 저장하지 않습니다.
+- SSH와 Telnet으로 접속합니다. 방화벽이나 서버(경유 장비)에 먼저 접속한 뒤 그 안쪽 장비로 들어가 점검할 수도 있습니다.
+- 장비마다 성공과 실패, 실패한 이유를 보여 주고, 실패한 장비만 다시 실행합니다.
+- 설정 백업은 같은 장비의 이전 백업과 비교해 바뀐 줄을 보여 줍니다.
+- 명령 일괄 입력은 직접 입력하거나 TXT·Excel 파일로 하고, 장비마다 다른 값을 넣을 수 있습니다.
+- 결과 Excel, 설정 백업, 장비별 접속 기록을 파일로 남깁니다.
+- 제조사·모델·OS마다 점검 프로파일을 만들고, 장비 목록의 장비 한 대로 시험해 볼 수 있습니다.
+
+### 명령에 장비별 값 넣기
 
 명령 일괄 입력의 명령 파일에서는 장비 목록 Excel의 열을 `{{ variable_name }}` 형식으로
 참조할 수 있습니다. 예를 들어 장비 목록에 `interface`, `vlan_id` 열을 추가한 뒤
@@ -77,52 +64,24 @@ show vlan {{ vlan_id }}
 변수명에는 영문 소문자, 숫자, 언더바만 사용할 수 있으며 숫자로 시작할 수 없습니다.
 필터나 조건문은 지원하지 않고, 열 또는 값이 누락된 경우 장비 연결 전에 전체 실행을
 차단합니다. `password`, `enable_password`는 변수로 사용할 수 없습니다. 실제 치환된
-명령은 결과 Excel, 세션 로그, raw output에 기록될 수 있으므로 민감한 값을 넣지 마세요.
-
-### 설정 생성
-
-- YAML 프로파일 기반 Jinja2 설정 렌더링
-- CSV / XLSX 장비 변수 편집
-- 변수 검증, 블록 선택, CLI 미리보기
-- 선택 장비 CLI 복사, 복사+다음, 적용 완료 상태
-- 전체 / 선택 / 장비별 TXT 저장
-
-### 산출물
-
-- 최근 점검 결과, 백업, 세션 로그, raw output, 설정 생성 파일, 앱 로그 확인
-- 파일 열기, 폴더 열기, 경로 복사
-- 운영 민감 데이터 저장 위치 표시
+명령은 결과 Excel, 장비별 세션 로그, 명령 일괄 입력의 원문 출력에 기록될 수 있으므로 민감한 값을 넣지 마세요.
 
 ## 참고용 장비 프로파일과 예시
 
-이 저장소의 장비 프로파일과 설정 생성 예시는 운영용 정답이 아니라 사용자가 구조를 보고 자기 환경에 맞게 복사/수정하기 위한 참고 자료입니다.
+이 저장소의 장비 프로파일과 설정 명령 만들기 예시는 운영용 정답이 아니라 사용자가 구조를 보고 자기 환경에 맞게 복사/수정하기 위한 참고 자료입니다.
 실제 장비 모델, OS, OS 버전에 따라 명령어와 출력 형식이 다르므로 그대로 운영 반영하지 마세요.
 
 - 장비 점검 참고 예시: `netops_suite/modules/inspector/vendor_profiles/reference__inspection_examples.yaml`
 - Python 추출 함수 참고 예시: `netops_suite/modules/inspector_runtime/custom_parsers.example.py`
-- 설정 생성 참고 프로파일: `netops_suite/modules/config_builder/profiles/sample_*.yaml`
-- 설정 생성 장비 변수 참고 CSV: `netops_suite/modules/config_builder/device_values/sample_*.csv`
-
-## 실행 방법
-
-```powershell
-.\scripts\install_dev.ps1
-.\scripts\run_dev.ps1
-```
-
-설치 없이 실행하면 설정·결과·로그가 모두 프로젝트 폴더의 `data/` 하나에 저장되므로 폴더째 옮겨 쓸 수 있습니다. 가상 환경을 만든 뒤에는 `run_netops_suite.bat`로도 실행할 수 있습니다.
+- 설정 명령 만들기 참고 프로파일: `netops_suite/modules/config_builder/profiles/sample_*.yaml`
+- 설정 명령 만들기 장비 값 참고 CSV: `netops_suite/modules/config_builder/device_values/sample_*.csv`
 
 ## 관리자 권한
 
-다음 작업은 Windows 관리자 권한이 필요할 수 있습니다.
+조회, 진단, Wi-Fi 확인, 장비 점검, 설정 명령 만들기는 일반 권한으로 됩니다. 다음 작업에는 관리자 권한이 필요하거나, Windows 환경에 따라 필요할 수 있습니다. 왼쪽 메뉴의 `관리자로 다시 실행`을 누르면 관리자 권한으로 다시 열립니다.
 
-- DHCP 적용
-- 고정 IP 적용
-- 게이트웨이 / DNS 변경
-- 일부 어댑터 고급 설정 변경
-- 일부 DNS 캐시 작업
-
-조회, Ping, TCPing, nslookup, tracert, pathping, Wi-Fi 스캔, 설정 생성, 장비 점검 기능은 일반 권한에서도 대부분 사용할 수 있습니다.
+- IP, 게이트웨이, DNS를 바꿔 적용할 때 (필요)
+- DNS 캐시를 비울 때 (환경에 따라)
 
 ## 데이터 저장 위치
 
@@ -135,8 +94,8 @@ show vlan {{ vlan_id }}
 ```text
 <데이터 폴더>
 ├─ config/          앱 설정, IP·FTP·SCP 프로파일, FTP 키
-├─ inspector/       장비 점검 사용자 규칙·파서
-├─ config_builder/  설정 생성 사용자 프로파일·장비 값
+├─ inspector/       직접 만든 점검 프로파일·파서
+├─ config_builder/  설정 명령 만들기의 사용자 프로파일·장비 값
 ├─ results/         점검 결과 Excel, backup/<시각>, session_logs/<시각>, 내보낸 파일
 └─ logs/            app.log
 ```
@@ -148,33 +107,38 @@ show vlan {{ vlan_id }}
 - 장비 점검 결과 Excel
 - 설정 백업 TXT
 - 장비별 세션 로그
-- 명령 일괄 입력 raw output
+- 명령 일괄 입력의 원문 출력
 - 생성된 CLI 설정 파일
 
-## 업데이트
+---
 
-- 공식 GitHub 저장소: `nowthatscomedy/netops-suite` (앱 내부 고정)
-- 공식 설치 파일 패턴: `NetOpsSuite-setup.*\.exe$` (앱 내부 고정)
-- GitHub Releases의 최신 정식 버전을 확인합니다.
-- 설치 파일은 SHA-256으로 파일 무결성을 검증한 뒤 실행합니다.
-- SHA-256은 다운로드 파일 변조 확인용이며, 게시자 신뢰는 Windows 코드서명 정보로 별도 확인해야 합니다.
-- 기본 Program Files 설치를 상위 버전으로 업데이트하면 기존 실행 파일과 PyInstaller 런타임을 함께 임시 백업한 뒤 새 페이로드로 교체합니다. 성공한 경우에만 이전 백업 제거를 시도하며 `%LOCALAPPDATA%\NetOps Suite`의 사용자 데이터와 설치 폴더 루트의 알 수 없는 파일은 정리하지 않습니다. 단, 새 배포본과 이름이 같은 루트 파일은 정상 설치 과정에서 덮어쓸 수 있습니다.
+아래는 프로그램을 고치거나 직접 만드는 사람을 위한 내용입니다.
+
+## 소스에서 실행
+
+```powershell
+.\scripts\install_dev.ps1
+.\scripts\run_dev.ps1
+```
+
+가상 환경을 만든 뒤에는 `run_netops_suite.bat`로도 실행할 수 있습니다. 변경을 보내는 방법은 [기여 가이드](CONTRIBUTING.md)에 있습니다.
 
 ## 테스트
 
 ```powershell
-python -m ruff check .
-python scripts/validate_guides.py
-python scripts/generate_guides.py sync-capabilities --check
-python scripts/generate_guides.py build --check
-python -m pytest
-python -m compileall main.py app netops_suite qa scripts tests
-python scripts/run_offscreen_qa.py
+python scripts/run_checks.py --fast      # 고칠 때마다
+python scripts/run_checks.py --changed   # 바뀐 파일과 관련된 테스트까지
+python scripts/run_checks.py             # 전체
+```
+
+종료 코드가 0이면 통과입니다. 건너뛴 테스트의 수와 이유도 함께 나옵니다. 의존성은 따로 확인합니다.
+
+```powershell
 python -m pip check
 python scripts/audit_dependencies.py
 ```
 
-공개 저장소 전환 또는 릴리즈 전에는 Git 히스토리까지 secret scan을 통과해야 합니다.
+릴리즈 전에는 Git 히스토리까지 secret scan을 통과해야 합니다.
 
 ```powershell
 gitleaks git --no-banner --redact .
@@ -225,30 +189,31 @@ $env:WINDOWS_CODESIGN_CERT_PASSWORD = "<pfx password>"
 powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Version X.Y.Z -Clean -RequireCodeSigning
 ```
 
+앱 안의 업데이트가 확인하는 저장소(`nowthatscomedy/netops-suite`)와 설치 파일 이름은 프로그램에 고정되어 있습니다. 기본 Program Files 설치를 업데이트하면 이전 실행 파일과 `_internal`을 임시로 백업한 뒤 교체하고, 성공했을 때만 백업을 지웁니다. 사용자 데이터와 설치 폴더의 알 수 없는 파일은 정리하지 않지만, 새 배포본과 이름이 같은 파일은 덮어쓸 수 있습니다.
+
 ## 프로젝트 구조
 
 ```text
 netops-suite/
-  main.py
-  requirements.txt
-  requirements-dev.txt
-  requirements-lock.txt
-  requirements-dev-lock.txt
-  app/
-    main_window.py
+  main.py             시작 파일
+  app/                화면, 진단·전송·업데이트 기능
+    version.py        버전 숫자
     services/
     ui/
   netops_suite/
     core/
     modules/
-      config_builder/
-      inspector/
-      inspector_runtime/
+      config_builder/     설정 명령 만들기
+      inspector/          장비 점검 화면과 엔진을 잇는 부분, 점검 프로파일
+      inspector_runtime/  장비 점검 엔진과 제조사별 처리
     ui/
-  config/
-  logs/
-  assets/
-  installer/
-  scripts/
+  config/             기본 설정
+  docs/user/ko/       사용자 설명서 원본
+  assets/             아이콘
+  installer/          설치 프로그램
+  release-notes/      버전별 게시 글
+  scripts/            실행, 검사, 빌드
+  qa/                 화면 검사
+  evals/              지침과 도구 평가 사례
   tests/
 ```
