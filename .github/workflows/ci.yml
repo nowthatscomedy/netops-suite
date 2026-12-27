@@ -79,4 +79,4 @@ jobs:
         # Real DSA/RSA handshake tests run in a separate pinned environment.
         run: |
           python scripts/setup_legacy_ssh.py
-          python -m pytest -q
+          python -m pytest -q -n 4 --dist loadfile

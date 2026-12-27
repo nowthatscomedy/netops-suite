@@ -23,5 +23,5 @@ if errorlevel 1 exit /b %errorlevel%
 "%PYTHON%" -m compileall -q main.py app netops_suite qa scripts tests
 if errorlevel 1 exit /b %errorlevel%
 
-"%PYTHON%" -m pytest -q
+"%PYTHON%" -m pytest -q -n 4 --dist loadfile
 exit /b %errorlevel%

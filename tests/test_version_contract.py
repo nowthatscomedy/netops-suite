@@ -98,6 +98,11 @@ def test_ci_workflow_runs_full_quality_gates():
     assert "pytest>=9.0.3,<10" in dev_requirements
     assert "ruff>=0.15,<1" in dev_requirements
     assert "pip-audit>=2.9,<3" in dev_requirements
+    # Several test files at a time: one after another they take five minutes.
+    assert "pytest-xdist>=3.8,<4" in dev_requirements
+    assert "pytest-xdist==" in dev_lock and "pytest-xdist" not in runtime_lock
+    assert "-m pytest -q -n 4 --dist loadfile" in workflow
+    assert "-m pytest -q -n 4 --dist loadfile" in test_script
     assert "--hash=sha256:" in runtime_lock
     assert "--hash=sha256:" in dev_lock
     assert "cryptography==50.0.0" in runtime_lock
