@@ -1,8 +1,17 @@
 name: CI
 
+# A pull request is tested once, by its own event; a push only counts on main.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer push to the same pull request ends the run of the older one.
+concurrency:
+  # Only runs of the same pull request share a group: in a shared group GitHub also drops a waiting run of
+  # main, and a newer push to main would wait for the older one.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:

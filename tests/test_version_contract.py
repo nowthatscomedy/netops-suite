@@ -129,6 +129,14 @@ def test_ci_workflow_runs_full_quality_gates():
     assert "-m pytest -q" in test_script
 
 
+def test_ci_tests_a_commit_once():
+    # YAML reads the key "on" as True.
+    events = yaml.safe_load(Path(".github/workflows/ci.yml").read_text(encoding="utf-8"))[True]
+
+    # Without the branch a pull request ran twice, and a release tag tested its commit again.
+    assert events == {"push": {"branches": ["main"]}, "pull_request": None}
+
+
 def test_release_scripts_enforce_version_and_immutable_publish_contract():
     build_script = Path("scripts/build_release.ps1").read_text(encoding="utf-8")
     publish_script = Path("scripts/publish_release.ps1").read_text(encoding="utf-8")
