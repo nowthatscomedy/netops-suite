@@ -24,7 +24,8 @@ NEW_PROMPT_QUIET_SECONDS = 2.0
 LONGEST_ANSWER = 20
 HUNG_UP = "장비가 접속을 끊었습니다"
 
-_ANY_PROMPT_RE = re.compile(r"(?:^|[\r\n])[^\r\n#>$]{1,80}[#>$][ \t]*$")
+# Without spaces: "Verifying image #" is a progress bar, not a new prompt.
+_ANY_PROMPT_RE = re.compile(r"(?:^|[\r\n])[^\s#>$]{1,80}[#>$][ \t]*$")
 _MODE_RE = re.compile(r"(?:\([^()\r\n]*\))?[#>$]$")
 
 
@@ -175,4 +176,4 @@ class PromptedCommands:
             return self.conn.send_command_timing(command)
 
 
-__all__ = ["BACKUP_READ_TIMEOUT", "PromptedCommands", "StoppedByUser"]
+__all__ = ["BACKUP_READ_TIMEOUT", "PromptedCommands", "StoppedByUser", "hung_up"]

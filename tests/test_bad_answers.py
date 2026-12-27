@@ -143,11 +143,13 @@ def a_banner_of_number_signs_is_not_taken_for_the_prompt(kind):
 
 
 # -- enable -----------------------------------------------------------------
-@check(WITH_ENABLE, "refuses", "asks-again")
+@check(WITH_ENABLE + NETMIKO_HANDLERS + NETMIKO, "refuses", "asks-again")
 def a_wrong_enable_password_fails_the_device_at_once(kind, how):
     with _switch(kind, enable_asks_again=how == "asks-again", privileged=(BACKUP,)) as switch:
         result = _run(switch, kind, tries=3, enable_password="wrong-one")
-        assert result["status"] == "error", result
+        assert result["status"] == "error" and result["files"] == [], result
+        if kind[0] == "aruba" and how == "asks-again":
+            return  # Netmiko asks while signing in and does not tell the two apart
         assert "enable 비밀번호" in result["error_message"] and "enable_password 칸" in result["error_message"]
         # Tried once only: every try counts towards locking the account.
         assert switch.secrets.count("wrong-one") == 1
@@ -155,7 +157,7 @@ def a_wrong_enable_password_fails_the_device_at_once(kind, how):
     assert result["files"] == [] and "wrong-one" not in str(result)
 
 
-@check(WITH_ENABLE + [NETMIKO[0]])
+@check(WITH_ENABLE + NETMIKO_HANDLERS + NETMIKO)
 def an_empty_enable_cell_means_the_login_password(kind):
     with _switch(kind, enable_password="test-password", privileged=(BACKUP,)) as switch:
         result = _run(switch, kind, enable_password="")
@@ -164,7 +166,7 @@ def an_empty_enable_cell_means_the_login_password(kind):
     assert "description uplink" in result["files"][0]
 
 
-@check(WITH_ENABLE)
+@check(WITH_ENABLE + NETMIKO_HANDLERS + NETMIKO)
 def an_empty_enable_cell_is_named_when_the_login_password_is_refused(kind):
     with _switch(kind) as switch:
         result = _run(switch, kind, enable_password="")
@@ -178,6 +180,26 @@ def no_password_is_typed_when_enable_asks_for_none(kind, cell):
         assert result["status"] == "success", result
         assert not {"test-enable", "test-password"} & set(switch.typed)
     assert "test-enable" not in result["log"] and len(result["files"]) == 1
+
+
+@check(WITH_ENABLE + NETMIKO_HANDLERS)
+def a_log_message_behind_the_new_prompt_does_not_hide_it(kind):
+    """Devices report "Privilege level set to 15" right after the prompt."""
+    class Reporting(FakeSwitch):
+        def _run(self, write, read, log_in=False):
+            def write_and_report(data):
+                write(data)
+                if data == b"SW1#" and self.behaviour.noise_after_prompt == "":
+                    self.behaviour.noise_after_prompt = " "
+                    write(b"\r\n%SYS-5-PRIV_AUTH_PASS: Privilege level set to 15 by test\r\n")
+            super()._run(write_and_report, read, log_in=log_in)
+
+    behaviour = _switch(kind).behaviour
+    with Reporting(behaviour, kind[2]) as switch:
+        result = _run(switch, kind, commands=["show a"])
+        assert result["status"] == "success", result
+    with Reporting(behaviour, kind[2]) as switch:
+        assert _run(switch, kind, enable_password="wrong-one")["status"] == "error"
 
 
 @check(WITH_ENABLE)
@@ -242,6 +264,18 @@ def commands_that_change_the_prompt_are_typed_once(kind):
 
 
 @check(EVERY)
+def a_progress_bar_is_not_taken_for_a_new_prompt(kind):
+    # Longer than a new prompt is waited for, shorter than the silence allowed above.
+    gap = 2.5 if kind in NETMIKO_HANDLERS + NETMIKO else 1.2
+    slow = {"verify image": Reply([(0.0, "Verifying image #"), (gap, "### done\n")])}
+    with _switch(kind, slow) as switch:
+        result = _run(switch, kind, "commands", ["verify image", "show a"])
+        assert result["status"] == "success" and "answer a" in result["log"], result
+        if kind not in LOGIN_INSIDE:
+            assert "### done" in result["log"].partition("COMMAND 1")[2].partition("COMMAND 2")[0]
+
+
+@check(EVERY)
 def a_failing_command_stops_there_and_is_not_repeated(kind):
     commands = ["configure terminal", "interface 1", "end"]
     cut = CONFIGURE | {"interface 1": Reply([(0.0, "")], hang_up=True)}
@@ -269,7 +303,7 @@ def test_every_kind_of_device(running, label):
 @pytest.mark.parametrize(
     "text",
     [
-        CONFIG, "hostname x\n", "! invalid input on line 3 is a comment of mine\nhostname x\nend\n",
+        CONFIG, "hostname x\n", "error-disable recovery cause all\nhostname x\n", "! invalid input on line 3 is a comment of mine\nhostname x\nend\n",
         "set system host-name x\n", "<config><hostname>x</hostname></config>",
         "\n".join(["banner motd ^C", "% Access denied for guests"] + ["interface x"] * 6),
     ],

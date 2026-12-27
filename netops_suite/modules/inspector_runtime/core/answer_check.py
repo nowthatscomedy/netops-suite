@@ -16,7 +16,7 @@ _CLOSING_RE = re.compile(
     r"(?i)\b(?:exit|quit|logout|logoff|bye|reload|reboot|restart|reset|shutdown|halt|poweroff|power-off)\b"
 )
 _REFUSED_RE = re.compile(
-    r"(?i)^[%^*\s]*(?:error\b|syntax error|invalid (?:input|command|entry)|unknown command|unrecognized command|"
+    r"(?i)^[%^*\s]*(?:error(?::| executing\b)|syntax error|invalid (?:input|command|entry)|unknown command|unrecognized command|"
     r"incomplete command|ambiguous command|command (?:not found|authorization failed|rejected)|"
     r"permission denied|access denied|authorization failed|not authori[sz]ed|bad passwords?\b)"
 )

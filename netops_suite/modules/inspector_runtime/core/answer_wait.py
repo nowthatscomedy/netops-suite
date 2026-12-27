@@ -111,6 +111,11 @@ class AnswerWait:
         return self._ready
 
     @property
+    def base(self) -> str | None:
+        """The device's prompt without its last character, once it is known."""
+        return self._base
+
+    @property
     def nothing_came(self) -> bool:
         """Not even the echo of what was typed last has arrived."""
         return self._asked and not self._ready and not self._text
@@ -230,7 +235,11 @@ class AnswerWait:
             return "secret"
         if _MORE_RE.search(line):
             return "more"
-        return "prompt" if _PROMPT_RE.fullmatch(line) else ""
+        if not _PROMPT_RE.fullmatch(line):
+            return ""
+        if self._base and not line.startswith(self._base) and " " in line[:-1].strip():
+            return ""  # a progress bar such as "Verifying image #"
+        return "prompt"
 
     def _finished(self) -> bool:
         place = self._waits_for()

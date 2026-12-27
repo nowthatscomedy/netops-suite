@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Optional
 from core.netmiko_commands import BACKUP_READ_TIMEOUT, PromptedCommands
 from core.ssh_compat import compatible_connect_handler as ConnectHandler
 
-from vendors.base import CustomDeviceHandler, register_handler
+from vendors.base import CustomDeviceHandler, EnableRefusedError, enable_over_netmiko, register_handler
 
 if TYPE_CHECKING:
     from netmiko.base_connection import BaseConnection
@@ -165,12 +165,14 @@ class ArubaOsSSHHandler(CustomDeviceHandler):
         except Exception as exc:
             self.logger.error("Aruba OS SSH 접속 실패: %s", exc)
             self.conn = None
+            if "enter enable mode" in str(exc):  # Netmiko does it while signing in
+                raise EnableRefusedError(self.device) from exc
             raise
 
     def enable(self) -> None:
         if not self.conn:
             raise ConnectionError("Netmiko 연결이 초기화되지 않았습니다.")
-        self.conn.enable()
+        enable_over_netmiko(self.conn, self.device)
         self.commands = PromptedCommands(self.conn, None if self.typed_by_user else self._answers.cancelled)
         output = self.commands.apply("no page")
         self.log_output("no page 명령어 후", output)

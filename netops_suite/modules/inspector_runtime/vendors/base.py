@@ -13,8 +13,9 @@ import pkgutil
 import time
 import re
 from core.answer_wait import POLL_SECONDS, AnswerWait, without_paging
-from core.netmiko_commands import HUNG_UP
+from core.netmiko_commands import HUNG_UP, hung_up
 from core.ssh_compat import CompatibleSSHClient
+from netmiko.exceptions import NetmikoTimeoutException, ReadException
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,8 @@ PASSWORD_ANSWER_SECONDS = 15.0
 SILENT_LIMIT_SECONDS = 10.0
 # Silence that tells a prompt from a banner line that ends in # as well.
 BANNER_QUIET_SECONDS = 0.5
+# Silence after which a prompt counts although a log message stands behind it.
+NOISE_QUIET_SECONDS = 2.0
 
 _TELNET_LOGIN_PATTERNS = [
     re.compile(rb"(?i)(user ?name|login)\s*:\s*$"),
@@ -33,10 +36,42 @@ _TELNET_LOGIN_PATTERNS = [
     re.compile(rb"[#>$]\s*$"),
 ]
 _LOGIN_QUESTION_RE = re.compile(r"(?i)(?:user ?name|login|password)\s*:$")
+_PROMPT_START_RE = re.compile(r"[^\s#>$%][^#>$]{0,79}([#>$])")
 
 
 class EnableRefusedError(ConnectionError):
     """The device did not accept the enable password; asking again cannot help."""
+
+    def __init__(self, device: dict) -> None:
+        used = "" if device.get("enable_password") else " enable_password 칸이 비어 있어 로그인 비밀번호를 넣었습니다."
+        super().__init__(f"장비가 enable 비밀번호를 받지 않았습니다.{used}")
+
+
+def enable_over_netmiko(conn, device: dict) -> None:
+    """``conn.enable()``, whose error text is about Netmiko's own arguments."""
+    try:
+        conn.enable()
+    except (ValueError, NetmikoTimeoutException, ReadException) as exc:
+        if hung_up(conn):
+            raise ConnectionError(HUNG_UP) from exc
+        raise EnableRefusedError(device) from exc
+
+
+def _prompt_sign(text: str, base: str | None = None) -> str:
+    """The sign (# or >) of the last prompt in a text.
+
+    A log message can follow the prompt at once, so the last line is not
+    always the prompt. ``base`` is the prompt without its sign, when known.
+    """
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if base:
+            shown = re.match(r"\s*(?:\([^()]*\))?\s*([#>$])", line[len(base):]) if line.startswith(base) else None
+        else:
+            shown = _PROMPT_START_RE.match(line)
+        if shown:
+            return shown.group(1)
+    return ""
 
 
 def _last_line(text: str) -> str:
@@ -176,6 +211,7 @@ class CustomDeviceHandler:
     def _confirm_login(self, output: str) -> str:
         """Wait for the prompt after the login password; raise without one."""
         deadline = time.monotonic() + PASSWORD_ANSWER_SECONDS
+        quiet_since = time.monotonic()
         while True:
             if _LOGIN_QUESTION_RE.search(_last_line(output)):
                 raise ConnectionError(
@@ -184,10 +220,15 @@ class CustomDeviceHandler:
                 )
             if self._at_prompt(output) or self._answers.cancelled():
                 return output
+            if time.monotonic() - quiet_since >= NOISE_QUIET_SECONDS and _prompt_sign(output):
+                return output
             if time.monotonic() >= deadline:
                 break
             self._pause(1)
-            output += self._answers.read()
+            more = self._answers.read()
+            if more:
+                output += more
+                quiet_since = time.monotonic()
         if ">" in output or "#" in output:
             return output  # a prompt with something behind it
         raise ConnectionError(
@@ -205,22 +246,33 @@ class CustomDeviceHandler:
         self._type(self.enable_secret, secret=True)
         self._pause(seconds)
         output = read()
+        base = self._answers.base
         deadline = time.monotonic() + PASSWORD_ANSWER_SECONDS
-        while True:
+        quiet_since = time.monotonic()
+        let_in: bool | None = None
+        while not self._answers.cancelled() and time.monotonic() < deadline:
             last = _last_line(output)
-            asked_again = bool(_LOGIN_QUESTION_RE.search(last))
-            answered = asked_again or self._at_prompt(output)
-            if answered or self._answers.cancelled() or time.monotonic() >= deadline:
+            if _LOGIN_QUESTION_RE.search(last):
+                let_in = False
+                break
+            if self._at_prompt(output):
+                let_in = "#" in last or bool(before and last != before)
+                break
+            sign = _prompt_sign(output, base)
+            if sign and time.monotonic() - quiet_since >= NOISE_QUIET_SECONDS:
+                let_in = sign == "#"  # a log message stands behind the prompt
                 break
             self._pause(1)
-            output += read()
+            more = read()
+            if more:
+                output += more
+                quiet_since = time.monotonic()
         self.log_output("enable 비밀번호 입력 후", output)
-        if self._answers.cancelled() or (not asked_again and ("#" in last or (before and answered and last != before))):
-            return output
-        if not answered:
+        if let_in is False:
+            raise EnableRefusedError(self.device)
+        if let_in is None and not self._answers.cancelled():
             raise ConnectionError("enable 비밀번호를 넣은 뒤 장비가 # 를 보여 주지 않습니다.")
-        used = "" if self.device.get("enable_password") else " enable_password 칸이 비어 있어 로그인 비밀번호를 넣었습니다."
-        raise EnableRefusedError(f"장비가 enable 비밀번호를 받지 않았습니다.{used}")
+        return output
 
     # -- is the device still there ------------------------------------------
     def _hung_up(self) -> bool:
@@ -241,7 +293,8 @@ class CustomDeviceHandler:
         answers = self._answers
         if answers.complete:
             return ""
-        deadline = time.monotonic() + SILENT_LIMIT_SECONDS
+        # The user's own command, such as a save, may take longer to say anything.
+        deadline = time.monotonic() + SILENT_LIMIT_SECONDS * (3 if self.typed_by_user else 1)
         while answers.nothing_came and not self._hung_up() and not answers.cancelled():
             if time.monotonic() >= deadline:
                 return "장비가 아무 응답도 하지 않습니다"

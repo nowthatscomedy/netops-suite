@@ -37,7 +37,7 @@ from core.connection_choice import (
 )
 from core.profile_resolver import ResolvedDeviceProfile, resolve_device_profile
 from vendors import CUSTOM_PARSERS, get_custom_handler
-from vendors.base import EnableRefusedError
+from vendors.base import EnableRefusedError, enable_over_netmiko
 
 # Guards the lazy creation of a run's shared jump host sign-in state.
 _JUMP_LOGINS_LOCK = threading.Lock()
@@ -1073,7 +1073,7 @@ class NetworkInspector:
                     try:
                         with ConnectHandler(compat_device=device, **connection_params) as conn:
                             self._print_cli_status(f"[{device['ip']}] Netmiko 연결 완료 ({device_type})")
-                            conn.enable()
+                            enable_over_netmiko(conn, device)
                             try:
                                 if not conn.check_enable_mode():
                                     enable_secret = safe_device.get('enable_password') or safe_device.get('password')
@@ -1190,6 +1190,8 @@ class NetworkInspector:
                     except Exception as e:
                         if isinstance(e, (LegacySSHError, IncompatiblePeer)):
                             return device, {"error": self._ssh_stop_message(device, e)}
+                        if isinstance(e, EnableRefusedError):
+                            return device, {"error": str(e)}
                         if commands_sent:
                             return device, {"error": self._after_commands_message(e)}
                         retry_count += 1
