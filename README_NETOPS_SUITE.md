@@ -8,8 +8,8 @@ This repository contains the local-first unified PySide6 GUI build.
 - `netops_suite/modules/inspector_runtime/`: migrated NetOps Inspector runtime (`core`, `vendors`, `locales`) preserved for compatibility.
 - `netops_suite/modules/inspector/`: GUI-friendly `InspectorService` wrapper.
 - `netops_suite/modules/config_builder/`: migrated Switch Config Builder runtime and `ConfigBuilderService`.
-- `app/ui/tabs/inspector_tab.py`: unified `장비 점검` tab.
-- `app/ui/tabs/config_builder_tab.py`: unified `설정 생성` tab.
+- `app/ui/tabs/inspector_tab.py`: unified `장비 점검·백업` screen.
+- `app/ui/tabs/config_builder_tab.py`: unified `설정 명령 만들기` screen.
 
 ## Run
 
@@ -23,12 +23,9 @@ The main window title is `NetOps Suite`. Runtime data uses `%LOCALAPPDATA%\NetOp
 ## Verify
 
 ```powershell
-python -m ruff check .
-python -m compileall -q main.py app netops_suite tests
-python scripts/validate_guides.py
-python scripts/generate_guides.py build --check
-python -m pytest -q
+python scripts/run_checks.py
 python -m pip check
+python scripts/audit_dependencies.py
 ```
 
 Release verification is valid only when every command above exits successfully.
@@ -47,6 +44,6 @@ Windows installer code signing is optional. Local builds can require Authenticod
 
 ## Notes
 
-- File transfer and performance tools live in the existing `진단` tab as `파일 전송` and `iperf3` sub-tabs.
+- File transfer has its own `파일 전송` screen; iperf3 is one of the tools on the `연결 진단` screen.
 - NetOps Inspector CLI/TUI entry points are not exposed in the unified app. The backend engine is available through `InspectorService`.
-- The full Switch Config Builder desktop editor opens from the `설정 생성` tab, while the common render path is available directly in the tab.
+- The full Switch Config Builder desktop editor opens from the `설정 명령 만들기` screen, while the common render path is available directly on that screen.
