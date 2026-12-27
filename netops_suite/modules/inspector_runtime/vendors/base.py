@@ -13,18 +13,36 @@ import pkgutil
 import time
 import re
 from core.answer_wait import POLL_SECONDS, AnswerWait, without_paging
+from core.netmiko_commands import HUNG_UP
 from core.ssh_compat import CompatibleSSHClient
 
 logger = logging.getLogger(__name__)
 
 # A device that still shows --More-- has not finished, however long it takes.
 PAGING_LIMIT_SECONDS = 120.0
+# A login or enable password is checked by a server that can take its time.
+PASSWORD_ANSWER_SECONDS = 15.0
+# How long a device that prints nothing at all may take before it counts as lost.
+SILENT_LIMIT_SECONDS = 10.0
+# Silence that tells a prompt from a banner line that ends in # as well.
+BANNER_QUIET_SECONDS = 0.5
 
 _TELNET_LOGIN_PATTERNS = [
     re.compile(rb"(?i)(user ?name|login)\s*:\s*$"),
     re.compile(rb"(?i)password\s*:\s*$"),
     re.compile(rb"[#>$]\s*$"),
 ]
+_LOGIN_QUESTION_RE = re.compile(r"(?i)(?:user ?name|login|password)\s*:$")
+
+
+class EnableRefusedError(ConnectionError):
+    """The device did not accept the enable password; asking again cannot help."""
+
+
+def _last_line(text: str) -> str:
+    """The line the cursor stands on, or the last one that is not empty."""
+    lines = text.strip().splitlines()
+    return lines[-1].strip() if lines else ""
 
 
 def telnet_login(tn, username, password, timeout=10) -> str:
@@ -40,6 +58,14 @@ def telnet_login(tn, username, password, timeout=10) -> str:
     for _ in range(8):
         index, _match, data = tn.expect(_TELNET_LOGIN_PATTERNS, timeout=wait)
         transcript += data or b""
+        if index == 2 and not sent_password:
+            # A banner drawn with # looks like a prompt until the rest arrives.
+            index, _match, data = tn.expect(_TELNET_LOGIN_PATTERNS[:2], timeout=BANNER_QUIET_SECONDS)
+            transcript += data or b""
+            if index < 0:
+                if not _TELNET_LOGIN_PATTERNS[2].search(transcript):
+                    continue
+                index = 2
         if index == 2:
             return transcript.decode("utf-8", errors="ignore")
         if index == 0 and not sent_username:
@@ -136,6 +162,98 @@ class CustomDeviceHandler:
                 break
             output += page
         return without_paging(output)
+
+    # -- signing in ---------------------------------------------------------
+    @property
+    def enable_secret(self) -> str:
+        """The enable password; an empty cell means the login password."""
+        return str(self.device.get("enable_password") or self.device.get("password") or "")
+
+    def _at_prompt(self, output: str) -> bool:
+        """The cursor stands behind a prompt, not at the end of a banner line."""
+        return self._answers.complete or output.rstrip(" \t\0").endswith((">", "#", "$"))
+
+    def _confirm_login(self, output: str) -> str:
+        """Wait for the prompt after the login password; raise without one."""
+        deadline = time.monotonic() + PASSWORD_ANSWER_SECONDS
+        while True:
+            if _LOGIN_QUESTION_RE.search(_last_line(output)):
+                raise ConnectionError(
+                    "로그인 실패: 장비가 계정이나 비밀번호를 다시 묻습니다. "
+                    "장비 목록의 username과 password 칸을 확인하세요."
+                )
+            if self._at_prompt(output) or self._answers.cancelled():
+                return output
+            if time.monotonic() >= deadline:
+                break
+            self._pause(1)
+            output += self._answers.read()
+        if ">" in output or "#" in output:
+            return output  # a prompt with something behind it
+        raise ConnectionError(
+            "로그인 실패: 비밀번호를 넣은 뒤 장비가 > 나 # 를 보여 주지 않습니다. "
+            "장비 목록의 username과 password 칸을 확인하세요."
+        )
+
+    def _enter_enable_password(self, seconds: float, read, before: str = "") -> str:
+        """Answer the enable password question; the device's answer to it.
+
+        Raises when the device does not let us in: what commands print without
+        the privilege would be stored as results. ``before`` is the prompt so
+        far, for devices whose privileged prompt differs but has no #.
+        """
+        self._type(self.enable_secret, secret=True)
+        self._pause(seconds)
+        output = read()
+        deadline = time.monotonic() + PASSWORD_ANSWER_SECONDS
+        while True:
+            last = _last_line(output)
+            asked_again = bool(_LOGIN_QUESTION_RE.search(last))
+            answered = asked_again or self._at_prompt(output)
+            if answered or self._answers.cancelled() or time.monotonic() >= deadline:
+                break
+            self._pause(1)
+            output += read()
+        self.log_output("enable 비밀번호 입력 후", output)
+        if self._answers.cancelled() or (not asked_again and ("#" in last or (before and answered and last != before))):
+            return output
+        if not answered:
+            raise ConnectionError("enable 비밀번호를 넣은 뒤 장비가 # 를 보여 주지 않습니다.")
+        used = "" if self.device.get("enable_password") else " enable_password 칸이 비어 있어 로그인 비밀번호를 넣었습니다."
+        raise EnableRefusedError(f"장비가 enable 비밀번호를 받지 않았습니다.{used}")
+
+    # -- is the device still there ------------------------------------------
+    def _hung_up(self) -> bool:
+        """The device or the network has closed the session."""
+        channel = getattr(self, "channel", None)
+        return self._answers.broken or True in (
+            getattr(channel, "closed", False),
+            getattr(channel, "eof_received", False),
+            getattr(getattr(self, "tn", None), "eof", False),
+        )
+
+    def _nothing_more_comes(self) -> bool:
+        """Waiting on is useless: the session is over or the device is silent."""
+        return self._hung_up() or self._answers.gave_up
+
+    def lost_reason(self) -> str:
+        """Why the last answer is not a whole one; empty when it may be used."""
+        answers = self._answers
+        if answers.complete:
+            return ""
+        deadline = time.monotonic() + SILENT_LIMIT_SECONDS
+        while answers.nothing_came and not self._hung_up() and not answers.cancelled():
+            if time.monotonic() >= deadline:
+                return "장비가 아무 응답도 하지 않습니다"
+            self._pause(0.5)
+        if self._hung_up():
+            return HUNG_UP
+        return ""
+
+    @property
+    def answer_unfinished(self) -> bool:
+        """The device fell silent before its prompt came back."""
+        return self._answers.gave_up
 
     # Commands typed by the user are waiting for an answer: do not cut them off.
     typed_by_user = False
@@ -328,13 +446,8 @@ class GenericParamikoHandler(CustomDeviceHandler):
             self._pause(0.8)
             output = self._read_channel()
             self.log_output(f"{enable_cmd} 명령어 후", output)
-            if "Password" in output or "password" in output:
-                enable_password = self.device.get("enable_password") or self.device.get("password")
-                if enable_password:
-                    self._type(enable_password, secret=True)
-                    self._pause(0.8)
-                    output = self._read_channel()
-                    self.log_output("enable 비밀번호 입력 후", output)
+            if ("Password" in output or "password" in output) and self.enable_secret:
+                output = self._enter_enable_password(0.8, self._read_channel, self.prompt)
             self._update_prompt(output)
 
         disable_paging = str(self._get_cfg("disable_paging_command")).strip()
@@ -371,7 +484,7 @@ class GenericParamikoHandler(CustomDeviceHandler):
                 break
             if self.prompt_re.search(full_output.splitlines()[-1] if full_output else ""):
                 break
-            if time.time() - start >= timeout:
+            if time.time() - start >= timeout or self._nothing_more_comes():
                 break
             time.sleep(read_delay)
 

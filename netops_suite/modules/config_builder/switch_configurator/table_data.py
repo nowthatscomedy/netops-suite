@@ -138,18 +138,53 @@ def build_records_from_table(headers: list[str], rows: list[dict[str, Any]]) -> 
     return records
 
 
+def _column_letter(index: int) -> str:
+    letters = ""
+    index += 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        letters = chr(ord("A") + rest) + letters
+    return letters
+
+
+def _table_from_lines(lines: list[list[Any]]) -> tuple[list[str], list[dict[str, str]]]:
+    """Headers and rows, each value under the header of its own column.
+
+    The file is written back from this table, so a column with values is never
+    left out: without a header, or with one that is already used, it gets a
+    name of its own. An empty column without a header is dropped.
+    """
+    cells = [["" if value is None else str(value).strip() for value in line] for line in lines]
+    first, body = (cells[0], cells[1:]) if cells else ([], [])
+    if not any(first):
+        return [], []
+    columns: list[tuple[int, str]] = []
+    names = {name for name in first if name}
+    used: set[str] = set()
+    for index in range(max(map(len, cells))):
+        name = first[index] if index < len(first) else ""
+        if not name or name in used:
+            if not any(index < len(line) and line[index] for line in body):
+                continue
+            base = f"{name} (" if name else "제목 없음 ("
+            letter = _column_letter(index)
+            name = f"{base}{letter}열)"
+            while name in names or name in used:
+                name += "_"
+        used.add(name)
+        columns.append((index, name))
+    rows = [
+        {name: line[index] if index < len(line) else "" for index, name in columns}
+        for line in body
+    ]
+    return [name for _index, name in columns], [row for row in rows if any(row.values())]
+
+
 def _load_device_table_from_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        if not reader.fieldnames:
-            raise ValueError("CSV 헤더를 찾을 수 없습니다.")
-        headers = [str(header).strip() for header in reader.fieldnames if str(header).strip()]
-        rows: list[dict[str, str]] = []
-        for raw_row in reader:
-            row = _normalize_table_row(raw_row, headers)
-            if not any(row.values()):
-                continue
-            rows.append(row)
+        headers, rows = _table_from_lines([line for line in csv.reader(handle) if line])
+    if not headers:
+        raise ValueError("CSV 헤더를 찾을 수 없습니다.")
     return headers, rows
 
 
@@ -161,24 +196,9 @@ def _load_device_table_from_xlsx(path: Path) -> tuple[list[str], list[dict[str, 
     values = list(sheet.iter_rows(values_only=True))
     if not values:
         raise ValueError("엑셀 파일이 비어 있습니다.")
-
-    headers = [
-        str(value).strip()
-        for value in values[0]
-        if value is not None and str(value).strip()
-    ]
+    headers, rows = _table_from_lines(values)
     if not headers:
         raise ValueError("엑셀 헤더를 찾을 수 없습니다.")
-
-    rows: list[dict[str, str]] = []
-    for raw_values in values[1:]:
-        row = {
-            headers[index]: "" if index >= len(raw_values) or raw_values[index] is None else str(raw_values[index]).strip()
-            for index in range(len(headers))
-        }
-        if not any(row.values()):
-            continue
-        rows.append(row)
     return headers, rows
 
 

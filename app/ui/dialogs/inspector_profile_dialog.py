@@ -210,6 +210,9 @@ class InspectorProfileDialog(QDialog):
         self.state = self._empty_state()
         self.latest_yaml_text = ""
         self._selected_command_row = -1
+        # The command being retyped, and the columns that go along with it.
+        self._renaming: tuple[int, list[str]] | None = None
+        self._renamed_columns: list[int] = []
         self._selected_column_row = -1
         self._loading_command = False
         self._loading_column = False
@@ -1454,6 +1457,7 @@ class InspectorProfileDialog(QDialog):
         self._refresh_column_commands()
 
     def _load_command(self, row: int) -> None:
+        self._renaming = None
         self._loading_command = True
         try:
             if row < 0:
@@ -1485,7 +1489,9 @@ class InspectorProfileDialog(QDialog):
     def _on_command_changed(self) -> None:
         if self._loading_command:
             return
+        before = self._selected_command_text()
         self._persist_command()
+        self._rename_in_columns(before, self._selected_command_text())
         item = self.command_list.item(self._selected_command_row)
         if item:
             item.setText(
@@ -1494,6 +1500,36 @@ class InspectorProfileDialog(QDialog):
             )
         self._refresh_column_commands()
         self._schedule_preview()
+
+    def _selected_command_text(self) -> str:
+        row = self._selected_command_row
+        if not 0 <= row < len(self.state["commands"]):
+            return ""
+        return str(self.state["commands"][row].get("command", "")).strip()
+
+    def _rename_in_columns(self, before: str, after: str) -> None:
+        """Keep the Excel columns on the command that is being retyped.
+
+        The columns are chosen once, at the first key: on the way to its new
+        name the command can look like another one ("show version" on the way
+        to "show version detail"), whose columns must stay where they are.
+        """
+        if before == after:
+            return
+        columns = self.state["columns"]
+        row = self._selected_command_row
+        if self._renaming != (row, [column.get("command", "") for column in columns]):
+            shared = any(
+                index != row and str(command.get("command", "")).strip() == before
+                for index, command in enumerate(self.state["commands"])
+            )
+            self._renamed_columns = [
+                index for index, column in enumerate(columns)
+                if before and not shared and str(column.get("command", "")).strip() == before
+            ]
+        for index in self._renamed_columns:
+            columns[index]["command"] = after
+        self._renaming = (row, [column.get("command", "") for column in columns])
 
     def _add_command(self) -> None:
         self._persist_command()
@@ -1542,16 +1578,20 @@ class InspectorProfileDialog(QDialog):
     def _refresh_column_commands(self) -> None:
         if not hasattr(self, "column_command_combo"):
             return
-        current = self.column_command_combo.currentText()
         self.column_command_combo.blockSignals(True)
         self.column_command_combo.clear()
         for command in self._commands():
             self.column_command_combo.addItem(command)
-        if current:
-            index = self.column_command_combo.findText(current)
-            if index >= 0:
-                self.column_command_combo.setCurrentIndex(index)
+        row = self._selected_column_row
+        if 0 <= row < len(self.state["columns"]):
+            self._show_column_command(self.state["columns"][row])
         self.column_command_combo.blockSignals(False)
+
+    def _show_column_command(self, column: dict) -> None:
+        """Show the column's command, or none: never another column's."""
+        self.column_command_combo.setCurrentIndex(
+            self.column_command_combo.findText(str(column.get("command", "")).strip())
+        )
 
     def _load_column(self, row: int) -> None:
         self._loading_column = True
@@ -1561,7 +1601,7 @@ class InspectorProfileDialog(QDialog):
                 return
             data = self.state["columns"][row]
             self.column_name_edit.setText(data.get("name", ""))
-            self.column_command_combo.setCurrentText(data.get("command", ""))
+            self._show_column_command(data)
             self.extract_method_combo.setCurrentIndex(
                 max(
                     0,
@@ -2138,6 +2178,11 @@ class InspectorProfileDialog(QDialog):
             QMessageBox.StandardButton.No,
         )
         return answer == QMessageBox.StandardButton.Yes
+
+    def reject(self) -> None:
+        """Esc asks the same questions as the close button."""
+        if not self._trial_still_running() and self._confirm_discard_changes():
+            super().reject()
 
     def closeEvent(self, event) -> None:
         if self.isVisible() and self._trial_still_running():

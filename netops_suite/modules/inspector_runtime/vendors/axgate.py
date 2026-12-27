@@ -136,37 +136,14 @@ def parsing_axgate_power_status(output: str) -> str:
     # unit1: OK
     # unit2: OK
     # unit3: Not Detected (또는 다른 비정상 상태)
-    warnings = []
-    # [Power Supply] 헤더 이후 라인부터 실제 데이터로 간주
-    data_started = False
-    for line in output.splitlines():
-        line_strip = line.strip()
-        if not line_strip: # 빈 줄 건너뛰기
-            continue
-        if "[Power Supply]" in line_strip:
-            data_started = True
-            continue
-        
-        if data_started:
-            # "unitX: STATUS" 형태의 라인 처리
-            match = re.match(r"(unit\d+):\s*(.+)", line_strip, re.IGNORECASE)
-            if match:
-                unit_name = match.group(1)
-                unit_status = match.group(2).upper() # 상태를 대문자로 변환하여 비교
-                if unit_status != 'OK':
-                    warnings.append(f"{unit_name}({unit_status})") # 상태도 함께 표시
-            # elif line_strip: # 예상치 못한 형식의 라인이지만 비어있지 않으면 로깅 또는 예외처리 고려
-            #     logger.warning(f"Axgate Power Status: 예상치 못한 형식의 라인 발견 - '{line_strip}'")
-
-    if not warnings:
-        # 유닛 정보가 하나도 없는데 경고도 없으면, 출력이 비정상일 수 있음
-        if not data_started and not output.strip(): # 출력이 아예 없는 경우
-            return "Error: No power status data found"
-        elif data_started and not re.search(r"unit\d+:", output, re.IGNORECASE): # [Power Supply]는 있었지만 유닛 정보가 없는 경우
-             return "Error: No power units found after header"
-        return "OK"
-    else:
-        return "WARN: " + ", ".join(warnings)
+    units = re.findall(r"^\s*(unit\d+):[ \t]*(\S.*?)\s*$", output, re.IGNORECASE | re.MULTILINE)
+    if not units:
+        # 빈 출력, 오류 문구, 중간에 끊긴 출력을 정상으로 치지 않음
+        if "[Power Supply]" in output:
+            return "Error: No power units found after header"
+        return "Error: No power status data found"
+    warnings = [f"{name}({status.upper()})" for name, status in units if status.upper() != "OK"]
+    return "WARN: " + ", ".join(warnings) if warnings else "OK"
 
 @register_handler('axgate', 'axgate', 'telnet')
 class AxgateHandler(CustomDeviceHandler):
@@ -390,7 +367,7 @@ class AxgateSSHHandler(CustomDeviceHandler):
         # 결과 수집: 마지막 줄이 프롬프트가 될 때까지 (타임아웃 2배로 설정)
         raw_output = self._read_pages(self._read_channel())
         end_time = time.time() + timeout*2
-        while not finished and time.time() < end_time and not self._answers.cancelled():
+        while not finished and time.time() < end_time and not self._answers.cancelled() and not self._nothing_more_comes():
             last_line = raw_output.strip().splitlines()[-1] if raw_output.strip() else ""
             if re.search(r"[>#]$", last_line) and command not in last_line:
                 break

@@ -273,12 +273,8 @@ class PiolinkTifrontSSHHandler(CustomDeviceHandler):
             output = self._read_channel()
             self.log_output("enable 명령어 후", output)
 
-            if "Password:" in output:
-                enable_password = self.device.get('enable_password', self.device['password'])
-                self._type(enable_password, secret=True)
-                self._pause(1)
-                output = self._read_channel()
-                self.log_output("enable 비밀번호 입력 후", output)
+            if "password:" in output.lower():
+                output = self._enter_enable_password(1, self._read_channel, self.prompt)
 
             last_line = output.strip().splitlines()[-1] if output.strip() else ''
             if "#" in last_line:
@@ -323,7 +319,7 @@ class PiolinkTifrontSSHHandler(CustomDeviceHandler):
             # Check if command output has ended by finding the prompt
             if finished or self._answers.cancelled() or (self.prompt and self.prompt in full_output):
                 break
-            if time.time() >= end_time:
+            if time.time() >= end_time or self._nothing_more_comes():
                 self.logger.warning("명령어 실행 시간 초과 또는 프롬프트를 찾을 수 없음: %s", actual_command)
                 break
 

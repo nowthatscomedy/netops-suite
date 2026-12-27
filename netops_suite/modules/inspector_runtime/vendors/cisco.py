@@ -195,7 +195,8 @@ class CiscoIosSSHHandler(CustomDeviceHandler):
         self.log_output(f"명령어 실행: {command}", "")
         if self.commands is None:
             self.commands = PromptedCommands(self.conn, None if self.typed_by_user else self._answers.cancelled)
-        output = self.commands.run(command, read_timeout=read_timeout, strip_command=True, strip_prompt=True)
+        ask = self.commands.type if self.typed_by_user else self.commands.run
+        output = ask(command, read_timeout=read_timeout, strip_command=True, strip_prompt=True)
         self.log_output("정리된 명령어 결과", output)
         return output.strip()
 
@@ -232,6 +233,10 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
             self.log_output("초기 프롬프트", output)
             self._answers.note(output)
             
+            if index < 0 and output.rstrip().endswith((">", "#")):
+                self.logger.debug("비밀번호 없이 바로 열린 장비: %s", self.device['ip'])
+                return True
+            
             # Password 프롬프트가 먼저 나온 경우 (username이 필요 없는 경우)
             if index == 0:
                 self._type(self.device['password'], secret=True)
@@ -248,32 +253,22 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
                     self._pause(1)
                 
                 # Password 입력
-                if "Password:" not in self._answers.read():
-                    self.tn.read_until(b"Password:", timeout=10)
-                    self._answers.note("Password:")
+                asked = self._answers.read()
+                if "Password:" not in asked and not asked.rstrip().endswith((">", "#")):
+                    asked += self.tn.read_until(b"Password:", timeout=10).decode('utf-8', errors='ignore')
+                    self._answers.note(asked)
+                if asked.rstrip().endswith((">", "#")):
+                    self.logger.debug("비밀번호 없이 로그인됨: %s", self.device['ip'])
+                    return True
                 self._type(self.device['password'], secret=True)
                 self._pause(2)
             
-            # 로그인 후 출력 확인
+            # 로그인 후 출력 확인: 프롬프트가 나와야 로그인된 것
             output = self._answers.read()
             self.log_output("로그인 후 출력", output)
-            
-            # 로그인 성공 확인 (프롬프트에 > 또는 # 포함 확인)
-            if ">" in output or "#" in output:
-                self.logger.debug("로그인 성공: %s", self.device['ip'])
-                return True
-            else:
-                # 추가 시간 대기 후 다시 확인
-                self._pause(3)
-                output = self._answers.read()
-                
-                if ">" in output or "#" in output:
-                    self.logger.debug("로그인 성공 (추가 대기 후): %s", self.device['ip'])
-                    return True
-                else:
-                    self.logger.warning("로그인 상태 불확실: %s", self.device['ip'])
-                    # 계속 진행
-                    return True
+            self._confirm_login(output)
+            self.logger.debug("로그인 성공: %s", self.device['ip'])
+            return True
             
         except Exception as e:
             self.logger.error("Legacy Cisco Telnet 접속 실패: %s", e)
@@ -292,56 +287,45 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
         """특권 모드 진입"""
         self.logger.debug("Legacy Cisco 장비 enable 모드 진입 시도: %s", self.device['ip'])
         
-        try:
-            # 현재 프롬프트 확인
-            self._type("")
-            self._pause(1)
-            output = self._answers.read()
-            
-            # enable 모드(#)인지 확인
-            if "#" in output:
-                self.logger.debug("이미 enable 모드 상태: %s", self.device['ip'])
-                self.log_output("현재 프롬프트 (이미 enable 모드)", output)
-                return True
-            
-            # enable 명령 실행
-            self._type("enable")
-            self._pause(1)
-            
-            # Password 프롬프트 대기
-            output = self._answers.read()
-            if "Password:" not in output and "#" not in output:
-                _index, _match, text = self.tn.expect([b"Password:", b"#"], timeout=5)
-                output += text.decode('utf-8', errors='ignore')
-                self._answers.note(output)
-            
-            # Password 프롬프트가 나온 경우
-            if "Password:" in output:
-                # enable_password가 설정된 경우 해당 값 사용, 아니면 기본 password 사용
-                password = self.device.get('enable_password', self.device['password'])
-                self._type(password, secret=True)
-                self._pause(2)
-                # enable 모드 진입 확인
-                output = self._answers.read()
+        # 현재 프롬프트 확인
+        self._type("")
+        self._pause(1)
+        output = self._answers.read()
+        
+        # enable 모드(#)인지 확인
+        if "#" in output:
+            self.logger.debug("이미 enable 모드 상태: %s", self.device['ip'])
+            self.log_output("현재 프롬프트 (이미 enable 모드)", output)
+            return True
+        
+        # enable 명령 실행
+        self._type("enable")
+        self._pause(1)
+        
+        # Password 프롬프트 대기
+        output = self._answers.read()
+        if "Password:" not in output and "#" not in output:
+            _index, _match, text = self.tn.expect([b"Password:", b"#"], timeout=5)
+            output += text.decode('utf-8', errors='ignore')
+            self._answers.note(output)
+        
+        # Password 프롬프트가 나온 경우: 비밀번호가 틀리면 여기서 실패로 끝남
+        if "password:" in output.lower():
+            output = self._enter_enable_password(2, self._answers.read)
+        else:
             self.log_output("enable 명령 실행 후 출력", output)
-            
-            if "#" in output:
-                self.logger.debug("enable 모드 진입 성공: %s", self.device['ip'])
-                
-                # terminal length 0 설정
-                self._type("terminal length 0")
-                self._pause(1)
-                output = self._answers.read()
-                self.log_output("terminal length 0 명령 실행 결과", output)
-                
-                return True
-            else:
-                self.logger.warning("enable 모드 진입 실패: %s", self.device['ip'])
-                return False
-                
-        except Exception as e:
-            self.logger.error("enable 모드 진입 중 오류: %s", e)
+        
+        if "#" not in output:
+            self.logger.warning("enable 모드 진입 실패: %s", self.device['ip'])
             return False
+        
+        self.logger.debug("enable 모드 진입 성공: %s", self.device['ip'])
+        # terminal length 0 설정
+        self._type("terminal length 0")
+        self._pause(1)
+        output = self._answers.read()
+        self.log_output("terminal length 0 명령 실행 결과", output)
+        return True
     
     def send_command(self, command, timeout=None):
         """명령어 실행"""
@@ -350,61 +334,56 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
         
         self.log_output(f"명령어 실행: {command}", "")
         
-        try:
-            # 명령어 전송
-            self._type(command)
-            self._pause(timeout)  # 답이 끝나면 바로 진행
+        # 명령어 전송
+        self._type(command)
+        self._pause(timeout)  # 답이 끝나면 바로 진행
+        
+        # 결과 읽기
+        output = self._answers.read()
+        
+        # 명령어와 프롬프트 제거 처리
+        lines = output.splitlines()
+        
+        # '--More--' 처리
+        full_output = chunk = output
+        
+        # 방금 받은 페이지에 More 표시가 있을 때만 계속 넘김
+        while "--More--" in chunk:
+            self._press(" ")  # Space를 보내서 더 보기
+            self._pause(1)
+            chunk = self._answers.read()
+            full_output += chunk
             
-            # 결과 읽기
-            output = self._answers.read()
-            
-            # 명령어와 프롬프트 제거 처리
-            lines = output.splitlines()
-            
-            # '--More--' 처리
-            full_output = chunk = output
-            
-            # 방금 받은 페이지에 More 표시가 있을 때만 계속 넘김
-            while "--More--" in chunk:
-                self._press(" ")  # Space를 보내서 더 보기
-                self._pause(1)
-                chunk = self._answers.read()
-                full_output += chunk
-                
-                # 무한루프 방지 (일정 크기 이상이면 종료)
-                if len(full_output) > 1000000:  # 약 1MB
-                    break
-            
-            # 출력 정리
-            lines = full_output.splitlines()
-            
-            # 첫 줄에 명령어 자체가 있으면 제거
-            if lines and command in lines[0]:
-                lines = lines[1:]
-            
-            # 마지막 줄이 프롬프트인 경우 제거
-            if lines and (lines[-1].strip().endswith(">") or lines[-1].strip().endswith("#")):
-                lines = lines[:-1]
-            
-            # '--More--' 제거
-            cleaned_lines = []
-            for line in lines:
-                if "--More--" in line:
-                    more_text = "--More--"
-                    cleaned_line = line.split(more_text)[0].strip()
-                    if cleaned_line:
-                        cleaned_lines.append(cleaned_line)
-                else:
-                    cleaned_lines.append(line)
-            
-            result = "\n".join(cleaned_lines)
-            self.log_output("명령어 결과", result)
-            
-            return result
-            
-        except Exception as e:
-            self.logger.error("명령어 실행 실패 (%s): %s", command, e)
-            return f"Error executing command: {str(e)}"
+            # 무한루프 방지 (일정 크기 이상이면 종료)
+            if len(full_output) > 1000000:  # 약 1MB
+                break
+        
+        # 출력 정리
+        lines = full_output.splitlines()
+        
+        # 첫 줄에 명령어 자체가 있으면 제거
+        if lines and command in lines[0]:
+            lines = lines[1:]
+        
+        # 마지막 줄이 프롬프트인 경우 제거
+        if lines and (lines[-1].strip().endswith(">") or lines[-1].strip().endswith("#")):
+            lines = lines[:-1]
+        
+        # '--More--' 제거
+        cleaned_lines = []
+        for line in lines:
+            if "--More--" in line:
+                more_text = "--More--"
+                cleaned_line = line.split(more_text)[0].strip()
+                if cleaned_line:
+                    cleaned_lines.append(cleaned_line)
+            else:
+                cleaned_lines.append(line)
+        
+        result = "\n".join(cleaned_lines)
+        self.log_output("명령어 결과", result)
+        
+        return result
     
     def disconnect(self):
         """연결 종료"""

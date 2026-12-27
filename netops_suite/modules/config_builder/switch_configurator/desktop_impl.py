@@ -2528,6 +2528,7 @@ class SwitchConfigBuilderWidget(QWidget):
         finally:
             self._loading_table = False
             self._history_blocked = False
+        self._note_unsaved_change()
         self.refresh_filter_fields()
         self.refresh_pinned_column_list()
         self.apply_pinned_columns()
@@ -3206,7 +3207,6 @@ class SwitchConfigBuilderWidget(QWidget):
         removable_headers = [header for header in headers if header in self.table_model.headers]
         if not removable_headers:
             return
-        self.is_dirty = True
         removable_set = set(removable_headers)
         self.visible_headers = [header for header in self.visible_headers if header not in removable_set]
         self.pinned_headers = [header for header in self.pinned_headers if header not in removable_set]
@@ -3226,8 +3226,7 @@ class SwitchConfigBuilderWidget(QWidget):
         self.refresh_render_state()
         self.refresh_selected_preview()
         self._save_app_state()
-        if self.auto_save_check.isChecked() and self.current_file_path is not None:
-            self.auto_save_timer.start()
+        self._note_unsaved_change()
         if status_message:
             self.statusBar().showMessage(status_message, 3000)
 
@@ -3476,6 +3475,7 @@ class SwitchConfigBuilderWidget(QWidget):
             )
         finally:
             self._loading_table = False
+        self._note_unsaved_change()
         self._clear_missing_row_work_state()
         self.refresh_filter_fields()
         self.refresh_pinned_column_list()
@@ -3483,18 +3483,22 @@ class SwitchConfigBuilderWidget(QWidget):
         self.refresh_render_state()
         self.apply_filter()
 
+    def _note_unsaved_change(self) -> None:
+        """The table differs from its file: save it soon, or ask when closing."""
+        self.is_dirty = True
+        if self.auto_save_check.isChecked() and self.current_file_path is not None:
+            self.auto_save_timer.start()
+
     def on_table_changed(self) -> None:
         if self._loading_table:
             return
         self._clear_missing_row_work_state()
-        self.is_dirty = True
+        self._note_unsaved_change()
         if self._sync_headers_for_current_rows():
             return
         if self._prompt_remove_obsolete_profile_headers():
             return
         self.refresh_timer.start()
-        if self.auto_save_check.isChecked() and self.current_file_path is not None:
-            self.auto_save_timer.start()
         self._update_summary()
 
     def _sync_headers_for_current_rows(self) -> bool:

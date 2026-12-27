@@ -204,12 +204,8 @@ class DayouDswSshHandler(CustomDeviceHandler):
             output = self._read_channel()
             self.log_output("enable 명령어 후", output)
 
-            if "Password:" in output:
-                enable_password = self.device.get('enable_password', self.device['password'])
-                self._type(enable_password, secret=True)
-                self._pause(1)
-                output = self._read_channel()
-                self.log_output("enable 비밀번호 입력 후", output)
+            if "password:" in output.lower():
+                output = self._enter_enable_password(1, self._read_channel, self.prompt)
 
             last_line = output.strip().splitlines()[-1] if output.strip() else ''
             if "#" in last_line:
@@ -251,7 +247,7 @@ class DayouDswSshHandler(CustomDeviceHandler):
                 self._pause(1)
             else:
                 # Check for prompt to ensure command is finished
-                if self.prompt and self.prompt in full_output:
+                if self.prompt and self.prompt in full_output or self._nothing_more_comes():
                     break
         
         output = without_paging(full_output).replace('\r', '')

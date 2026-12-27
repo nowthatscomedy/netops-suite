@@ -8,7 +8,6 @@ Alcatel-Lucent 장비의 명령어, 파싱 규칙, 파싱 함수, 핸들러 클�
 import re
 import logging
 import traceback
-from core.legacy_ssh import LegacySSHError
 from core.ssh_compat import CompatibleSSHClient
 from vendors.base import CustomDeviceHandler, register_handler
 
@@ -93,7 +92,8 @@ def parsing_alcatel_fan(output):
     for line in lines:
         try:
             line_data = line.split()
-            if len(line_data) < 3:
+            # 표의 줄에는 번호가 있음. 오류 문구만 온 것을 정상으로 치지 않음
+            if len(line_data) < 3 or not re.search(r"\d", " ".join(line_data[:2])):
                 continue
             found_fan_info = True
             chassis = line_data[0]
@@ -123,7 +123,7 @@ def parsing_alcatel_power(output):
     for line in lines:
         try:
             line_output = line.split()
-            if len(line_output) < 5:
+            if len(line_output) < 5 or not re.search(r"\d", " ".join(line_output[:2])):
                 continue
             found_power_info = True
             slot = line_output[0]
@@ -424,49 +424,40 @@ class AlcatelLucentHandler(CustomDeviceHandler):
         
         self.log_output(f"명령어 실행: {command}", "")
         
-        try:
-            # 명령어 전송
-            self._type(command)
+        # 명령어 전송
+        self._type(command)
+        
+        # 충분한 시간 대기 (답이 끝나면 바로 진행)
+        self._pause(timeout)
+        
+        # 결과 읽기
+        output = self._read_pages(self._read_channel())
+        
+        # 명령어 자체와 프롬프트 제거
+        lines = output.splitlines()
+        clean_lines = []
+        
+        # 명령어 라인 건너뛰기
+        skip_first = True
+        for line in lines:
+            if skip_first:
+                if command in line:
+                    skip_first = False
+                    continue
+                else:
+                    skip_first = False
             
-            # 충분한 시간 대기 (답이 끝나면 바로 진행)
-            self._pause(timeout)
+            # 마지막 프롬프트 라인 제외
+            if ">" in line or "#" in line:
+                if line.strip() == self.prompt:
+                    continue
             
-            # 결과 읽기
-            output = self._read_pages(self._read_channel())
-            
-            # 명령어 자체와 프롬프트 제거
-            lines = output.splitlines()
-            clean_lines = []
-            
-            # 명령어 라인 건너뛰기
-            skip_first = True
-            for line in lines:
-                if skip_first:
-                    if command in line:
-                        skip_first = False
-                        continue
-                    else:
-                        skip_first = False
-                
-                # 마지막 프롬프트 라인 제외
-                if ">" in line or "#" in line:
-                    if line.strip() == self.prompt:
-                        continue
-                
-                clean_lines.append(line)
-            
-            # '--More--' 처리 로직 제거됨
-            
-            result = "\n".join(clean_lines) # 기존 clean_lines를 바로 사용
-            self.log_output("명령어 결과", result)
-            
-            return result
-            
-        except LegacySSHError:
-            raise
-        except Exception as e:
-            self.logger.error("명령어 실행 실패 (%s): %s", command, e)
-            return f"Error executing command: {str(e)}"
+            clean_lines.append(line)
+        
+        result = "\n".join(clean_lines)
+        self.log_output("명령어 결과", result)
+        
+        return result
     
     def disconnect(self):
         """연결 종료"""

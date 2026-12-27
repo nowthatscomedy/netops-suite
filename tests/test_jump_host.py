@@ -1295,3 +1295,68 @@ def test_only_inspection_and_backup_cut_the_jump_session_on_stop(tmp_path, monke
 
     assert shell.closed
     assert shell.sent[-1] == ("exit\n" if custom else "show version\n")
+
+
+def _run_behind(tmp_path: Path, monkeypatch, shell, devices, *, commands=None, backup=False):
+    """Every device's result, by address; ``commands`` are the user's own."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        inspector_module, "JumpHostSession",
+        functools.partial(FastSession, client_factory=lambda _device, _log: FakeClient(shell, [])),
+    )
+    inspector = inspector_module.NetworkInspector(
+        "r.xlsx", inspection_only=not backup, timeout=2, max_retries=3
+    )
+    inspector.reconnect_cooldown = 0
+    monkeypatch.setattr(inspector, "_wait_or_cancel", lambda _seconds: False)
+    monkeypatch.setattr(inspector, "_get_device_commands", lambda *_a, **_k: ["show version"])
+    monkeypatch.setattr(inspector, "_get_backup_command", lambda *_a, **_k: "show running-config")
+    inspector.load_devices(devices)
+    if commands:
+        inspector.run_custom_commands({device["ip"]: commands for device in devices})
+    else:
+        inspector.inspect_devices(backup_only=backup)
+    return {result["ip"]: result for result in inspector.results}
+
+
+def test_one_wrong_enable_password_behind_a_jump_host_fails_only_that_device(tmp_path, monkeypatch):
+    shell = FakeFirewallShell({f"10.0.0.{n}": FakeSwitch(f"SW{n}") for n in range(5, 15)})
+    devices = [
+        _device(f"10.0.0.{n}", jump_username="fwadmin", jump_password="fw-pass",
+                enable_password="wrong-one" if n == 8 else "en-pass")
+        for n in range(5, 15)
+    ]
+    results = _run_behind(tmp_path, monkeypatch, shell, devices)
+
+    assert [ip for ip, result in results.items() if result["status"] != "success"] == ["10.0.0.8"]
+    assert len(results) == 10
+    assert "enable_password 칸" in results["10.0.0.8"]["error_message"]
+    assert shell.sent.count("wrong-one\n") == 1  # not tried again
+    assert "show version" not in shell.commands_on["SW8"]
+    assert "wrong-one" not in _device_log(tmp_path / "session_logs", "10.0.0.8")
+
+
+def test_an_empty_enable_cell_behind_a_jump_host_means_the_login_password(tmp_path, monkeypatch):
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5", enable_password="sw-pass")})
+    device = _device(jump_username="fwadmin", jump_password="fw-pass", enable_password="")
+    assert _run_behind(tmp_path, monkeypatch, shell, [device])["10.0.0.5"]["status"] == "success"
+
+
+def test_the_users_commands_are_not_repeated_when_the_device_behind_a_jump_host_drops(tmp_path, monkeypatch):
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")}, drop_on="interface 1")
+    device = _device(jump_username="fwadmin", jump_password="fw-pass")
+    commands = ["configure terminal", "interface 1", "end"]
+    results = _run_behind(tmp_path, monkeypatch, shell, [device], commands=commands)
+
+    assert results["10.0.0.5"]["status"] == "error"
+    assert [line for line in shell.commands_on["SW5"] if line in commands] == commands[:2]
+    assert not {"interface 1", "end"} & set(shell.typed_on_jump)
+
+
+def test_an_empty_backup_behind_a_jump_host_is_not_saved(tmp_path, monkeypatch):
+    shell = FakeFirewallShell({"10.0.0.5": FakeSwitch("SW5")})  # answers show running-config with nothing
+    device = _device(jump_username="fwadmin", jump_password="fw-pass")
+    result = _run_behind(tmp_path, monkeypatch, shell, [device], backup=True)["10.0.0.5"]
+
+    assert result["status"] == "error" and "비어 있어" in result["error_message"]
+    assert not list((tmp_path / "backup").rglob("*.txt"))

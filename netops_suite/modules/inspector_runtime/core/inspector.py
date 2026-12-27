@@ -12,6 +12,8 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 import sys
 from paramiko.ssh_exception import AuthenticationException, IncompatiblePeer
+from core import answer_check
+from core.answer_check import DeviceLostError
 from core.legacy_ssh import LegacySSHError, validate_legacy_device
 from core.netmiko_commands import BACKUP_READ_TIMEOUT, PromptedCommands, StoppedByUser
 from core.ssh_diagnostics import with_action_hint
@@ -35,6 +37,7 @@ from core.connection_choice import (
 )
 from core.profile_resolver import ResolvedDeviceProfile, resolve_device_profile
 from vendors import CUSTOM_PARSERS, get_custom_handler
+from vendors.base import EnableRefusedError
 
 # Guards the lazy creation of a run's shared jump host sign-in state.
 _JUMP_LOGINS_LOCK = threading.Lock()
@@ -106,6 +109,34 @@ class NetworkInspector:
     def _answer_was_cut_short(handler: object) -> bool:
         """Stopping the run ended a wait: never store that answer as complete."""
         return getattr(handler, "interrupted", False) is True
+
+    def _save_backup(self, device: dict, command: str, output: str, handler: object = None) -> str:
+        """Write the backup file. Raises when the text is not a whole configuration."""
+        problem = answer_check.backup_problem(command, output, handler)
+        if problem:
+            raise ValueError(problem)
+        path = os.path.join(self.backup_dir, f"{device['ip']}_{device['vendor']}_{device['os']}.txt")
+        with open(path, 'w', encoding='utf-8') as file:
+            file.write(output)
+        self.logger.info("백업 파일 저장 완료: %s", path)
+        self._print_cli_status(f"[{device['ip']}] 백업 파일 저장 완료: {path}")
+        return path
+
+    @staticmethod
+    def _command_stop_message(error: Exception, index: int, total: int) -> str:
+        """Which of the user's commands failed, and what is already done."""
+        done = f"앞의 {index - 1}개는 이미 실행되었습니다. " if index > 1 else ""
+        return (
+            f"사용자 명령 실행 실패 ({total}개 중 {index}번째 명령): {error}. {done}"
+            "명령이 두 번 들어가지 않도록 다시 시도하지 않았습니다."
+        )
+
+    @staticmethod
+    def _after_commands_message(error: Exception) -> str:
+        return (
+            f"사용자 명령은 모두 실행했지만 그 뒤에 문제가 생겼습니다: {error}. "
+            "명령이 두 번 들어가지 않도록 다시 시도하지 않았습니다."
+        )
 
     def _wait_or_cancel(self, seconds: float) -> bool:
         if self.cancel_event is None:
@@ -755,6 +786,8 @@ class NetworkInspector:
         on_phase_complete: Callable[[str], None] | None,
     ) -> tuple[dict, dict]:
         retry_count = 0
+        # The user's own commands are typed once: signing in again would repeat them.
+        commands_sent = False
 
         session_log_filename = f"{device['ip']}_{device['vendor']}_{device['os']}"
         if session_log_suffix:
@@ -832,12 +865,24 @@ class NetworkInspector:
                             )
                             self._print_cli_status(f"[{device['ip']}] 점검 명령 {len(commands)}개 실행 시작")
                             
+                            unanswered: list[Exception] = []
+                            still_there = True
                             for idx, cmd in enumerate(commands, start=1):
                                 if self._is_cancelled():
                                     return device, {"error": "작업이 취소되었습니다."}
                                 try:
                                     self._print_cli_status(f"[{device['ip']}] 점검 명령 실행 {idx}/{len(commands)}: {cmd}")
-                                    output = custom_handler.send_command(cmd)
+                                    try:
+                                        still_there = False
+                                        output = answer_check.ask(custom_handler, cmd)
+                                        still_there = True
+                                    except DeviceLostError as e:
+                                        raise DeviceLostError(
+                                            f"점검 명령 '{cmd}'을(를) 실행하던 중 {e}"
+                                        ) from e
+                                    except Exception as e:
+                                        unanswered.append(e)
+                                        raise
                                     if self._answer_was_cut_short(custom_handler):
                                         return device, {"error": "작업이 취소되었습니다."}
                                     
@@ -850,11 +895,26 @@ class NetworkInspector:
                                         resolved_profile=resolved_profile,
                                     )
                                     inspection_results.update(parsed)
-                                except (JumpedDeviceLostError, StoppedByUser):
+                                except (DeviceLostError, JumpedDeviceLostError, StoppedByUser):
                                     raise  # the device is gone or stopped: fail it
                                 except Exception as e:
                                     self.logger.error("명령어 실행 실패 (%s - %s): %s", cmd, device['ip'], e)
                                     inspection_results[f"error_{cmd}"] = str(e)
+                            if not still_there and not self._is_cancelled():
+                                # The last command got no answer. Press Enter: a
+                                # device that is gone must not look inspected.
+                                try:
+                                    answer_check.ask(custom_handler, "")
+                                except StoppedByUser:
+                                    raise
+                                except Exception as e:
+                                    raise DeviceLostError(
+                                        "점검 도중 장비가 응답을 멈췄습니다. 장비와 회선 상태를 확인하세요."
+                                    ) from e
+                            if commands and len(unanswered) == len(commands):
+                                return device, {
+                                    "error": f"점검 명령 {len(commands)}개가 모두 실패했습니다: {unanswered[0]}"
+                                }
 
                         if on_phase_complete and inspection_mode:
                             on_phase_complete('inspection')
@@ -868,7 +928,13 @@ class NetworkInspector:
                                     self._print_cli_status(
                                         f"[{device['ip']}] 사용자 명령 실행 {idx}/{len(custom_commands)}: {cmd}"
                                     )
-                                    output = custom_handler.send_command(cmd)
+                                    commands_sent = True
+                                    try:
+                                        output = answer_check.ask(custom_handler, cmd)
+                                    except DeviceLostError as e:
+                                        if idx < len(custom_commands) or not answer_check.closes_session(cmd):
+                                            raise
+                                        output = e.output
                                     if self._answer_was_cut_short(custom_handler):
                                         return device, {"error": "작업이 취소되었습니다."}
                                     inspection_results[f"command_{idx}"] = cmd
@@ -879,8 +945,8 @@ class NetworkInspector:
                                 except JumpedDeviceLostError:
                                     raise
                                 except Exception as e:
-                                    self.logger.error("사용자 명령 실행 실패 (%s - %s): %s", cmd, device['ip'], e)
-                                    return device, {"error": f"사용자 명령 실행 실패: {str(e)}"}
+                                    self.logger.error("사용자 명령 실행 실패 (%s - %s번째): %s", device['ip'], idx, e)
+                                    return device, {"error": self._command_stop_message(e, idx, len(custom_commands))}
 
                         if backup_mode:
                             if self._is_cancelled():
@@ -894,19 +960,12 @@ class NetworkInspector:
                             if backup_cmd:
                                 try:
                                     self._print_cli_status(f"[{device['ip']}] 백업 명령 실행: {backup_cmd}")
-                                    backup_output = custom_handler.send_command(backup_cmd, timeout=10)
+                                    backup_output = answer_check.ask(custom_handler, backup_cmd, timeout=10)
                                     if self._answer_was_cut_short(custom_handler):
                                         return device, {"error": "작업이 취소되었습니다."}
-                                    
-                                    backup_filename = os.path.join(
-                                        self.backup_dir,
-                                        f"{device['ip']}_{device['vendor']}_{device['os']}.txt"
+                                    inspection_results["backup_file"] = self._save_backup(
+                                        device, backup_cmd, backup_output, custom_handler
                                     )
-                                    with open(backup_filename, 'w', encoding='utf-8') as f:
-                                        f.write(backup_output)
-                                    self.logger.info("백업 파일 저장 완료: %s", backup_filename)
-                                    self._print_cli_status(f"[{device['ip']}] 백업 파일 저장 완료: {backup_filename}")
-                                    inspection_results["backup_file"] = backup_filename
                                 except StoppedByUser as e:
                                     if not inspection_mode:
                                         raise
@@ -914,6 +973,11 @@ class NetworkInspector:
                                     inspection_results["backup_error"] = str(e)
                                 except JumpedDeviceLostError:
                                     raise
+                                except DeviceLostError as e:
+                                    self.logger.error("백업 실패 (%s): %s", device['ip'], e)
+                                    inspection_results["backup_error"] = (
+                                        f"설정을 받던 중 {e}. 반쪽 설정은 저장하지 않았습니다."
+                                    )
                                 except Exception as e:
                                     self.logger.error("백업 실패 (%s): %s", device['ip'], e)
                                     inspection_results["backup_error"] = str(e)
@@ -937,6 +1001,11 @@ class NetworkInspector:
                             return device, {"error": self._ssh_stop_message(device, e)}
                         if isinstance(e, JumpHostError) and not e.retryable:
                             return device, {"error": str(e)}
+                        if isinstance(e, EnableRefusedError):
+                            # Asking again with the same password could lock the account.
+                            return device, {"error": str(e)}
+                        if commands_sent:
+                            return device, {"error": self._after_commands_message(e)}
                         retry_count += 1
                         
                         with open(session_log_file, 'a', encoding='utf-8') as log:
@@ -950,7 +1019,7 @@ class NetworkInspector:
                                 return device, {"error": "작업이 취소되었습니다."}
                             try_again = True
                             continue
-                        elif isinstance(e, JumpHostError):
+                        elif isinstance(e, (JumpHostError, DeviceLostError)):
                             return device, {"error": str(e)}
                         else:
                             return device, {"error": f"커스텀 핸들러 실행 실패: {str(e)}"}
@@ -996,7 +1065,7 @@ class NetworkInspector:
                         'username': str(safe_device['username']),
                         'password': str(safe_device['password']),
                         'port': int(safe_device['port']),
-                        'secret': str(safe_device.get('enable_password', '')),
+                        'secret': str(safe_device.get('enable_password') or safe_device['password']),
                         'timeout': int(self.timeout),
                         'session_log': str(session_log_file),
                         'fast_cli': False
@@ -1062,7 +1131,16 @@ class NetworkInspector:
                                     self._print_cli_status(
                                         f"[{device['ip']}] 사용자 명령 실행 {idx}/{len(custom_commands)}: {cmd}"
                                     )
-                                    output = shell.run(cmd, read_timeout=30)
+                                    commands_sent = True
+                                    try:
+                                        output = shell.type(cmd, read_timeout=30)
+                                    except Exception as e:
+                                        ended = answer_check.connection_ended(e)
+                                        if not ended or idx < len(custom_commands) or not answer_check.closes_session(cmd):
+                                            return device, {
+                                                "error": self._command_stop_message(e, idx, len(custom_commands))
+                                            }
+                                        output = ""
                                     inspection_results[f"command_{idx}"] = cmd
                                     inspection_results[f"command_{idx}_output_preview"] = (output or "")[:500]
                                     inspection_results.setdefault("_custom_command_outputs", []).append(
@@ -1088,11 +1166,13 @@ class NetworkInspector:
                                         # The finished inspection is kept.
                                         inspection_results["backup_error"] = str(e)
                                     else:
-                                        backup_filename = os.path.join(self.backup_dir, f"{device['ip']}_{device['vendor']}_{device['os']}.txt")
-                                        with open(backup_filename, 'w', encoding='utf-8') as f:
-                                            f.write(backup_output)
-                                        self._print_cli_status(f"[{device['ip']}] 백업 파일 저장 완료: {backup_filename}")
-                                        inspection_results["backup_file"] = backup_filename
+                                        try:
+                                            inspection_results["backup_file"] = self._save_backup(
+                                                device, backup_cmd, backup_output
+                                            )
+                                        except ValueError as e:
+                                            self.logger.error("백업 실패 (%s): %s", device['ip'], e)
+                                            inspection_results["backup_error"] = str(e)
 
                             if on_phase_complete and backup_mode:
                                 on_phase_complete('backup')
@@ -1110,6 +1190,8 @@ class NetworkInspector:
                     except Exception as e:
                         if isinstance(e, (LegacySSHError, IncompatiblePeer)):
                             return device, {"error": self._ssh_stop_message(device, e)}
+                        if commands_sent:
+                            return device, {"error": self._after_commands_message(e)}
                         retry_count += 1
                         self.logger.warning("Netmiko 연결 시도 %d 실패 (%s): %s", retry_count, device['ip'], e)
                         if retry_count >= self.max_retries:
@@ -1118,6 +1200,8 @@ class NetworkInspector:
                             return device, {"error": "작업이 취소되었습니다."}
                         continue
             except Exception as e:
+                if commands_sent:
+                    return device, {"error": self._after_commands_message(e)}
                 retry_count += 1
                 self.logger.warning("연결 시도 %d 실패 (%s): %s", retry_count, device['ip'], e)
                 
