@@ -16,6 +16,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell draws its progress bar anew for every few kilobytes of an
+# upload, which takes far longer than sending them.
+$ProgressPreference = "SilentlyContinue"
 
 if (-not $env:GITHUB_TOKEN) {
     throw "The GITHUB_TOKEN environment variable is required."
