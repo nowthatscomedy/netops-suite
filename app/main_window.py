@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QFont, QFontDatabase, QKeySequence
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QFont, QFontDatabase, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
@@ -32,7 +33,9 @@ from app.guides import GuideCatalog, GuideDialog, QuickHelpPanel
 from app.models.update_models import DownloadedUpdate, UpdateCheckResult
 from app.ui.common import JobRunner, confirm_risky_action, make_menu_button
 from app.ui.common.result_focus import ResultFocusView
-from app.ui.home import HomePage
+from app.ui.common.theme import polish_workspace, style_sheet_applied_last
+from app.ui.common.visuals import WireStripe
+from app.ui.home import HomePage, recent_result_files
 from app.ui.tabs.config_builder_tab import ConfigBuilderTab
 from app.ui.tabs.diagnostics_tab import DiagnosticsTab
 from app.ui.tabs.inspector_tab import InspectorTab
@@ -44,6 +47,7 @@ from app.utils.admin import relaunch_as_admin
 from app.utils.app_icon import load_app_icon
 from app.utils.file_utils import is_portable_copy
 from app.version import __version__
+from netops_suite.ui import tokens
 from netops_suite.ui.icons import PAGE_ICONS, icon
 
 
@@ -102,6 +106,7 @@ class MainWindow(QMainWindow):
         self._active_workers = self._job_runner._active_workers
         self._update_busy = False
         self._startup_activated = False
+        self._adapter_query_confirmed = False
         self.guide_catalog = GuideCatalog.load()
         self._guide_dialog: GuideDialog | None = None
         self._help_focus_return: QWidget | None = None
@@ -119,7 +124,9 @@ class MainWindow(QMainWindow):
             | QMainWindow.GroupedDragging
         )
 
-        self._build_ui()
+        with style_sheet_applied_last():
+            self._build_ui()
+            polish_workspace(self)
         self._report_startup("이벤트 연결", "탭, 메뉴, 로그, 설정 변경 신호를 연결합니다.")
         self._connect_signals()
         self._report_startup("이전 화면 상태 복원", "마지막으로 열었던 탭과 도킹 패널 상태를 불러옵니다.")
@@ -208,10 +215,10 @@ class MainWindow(QMainWindow):
         self.nav_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.nav_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav_list.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.nav_list.setIconSize(QSize(19, 19))
+        self.nav_list.setIconSize(QSize(22, 18))
         for page_key, title in self._NAV_ITEMS:
             item = QListWidgetItem(title)
-            item.setIcon(icon(PAGE_ICONS[page_key], "#b7cbea", 20))
+            item.setIcon(icon(PAGE_ICONS[page_key], tokens.SIDEBAR_ICON, 18, 4, tokens.ON_ACCENT))
             item.setData(Qt.ItemDataRole.UserRole, page_key)
             item.setData(Qt.ItemDataRole.UserRole + 1, title)
             self.nav_list.addItem(item)
@@ -221,71 +228,65 @@ class MainWindow(QMainWindow):
         self.nav_panel = nav_panel
         nav_panel.setObjectName("sideNavigation")
         nav_layout = QVBoxLayout(nav_panel)
-        nav_layout.setContentsMargins(14, 14, 14, 14)
-        nav_layout.setSpacing(10)
+        nav_layout.setContentsMargins(10, 14, 10, 10)
+        nav_layout.setSpacing(1)
         brand_row = QHBoxLayout()
-        brand_row.setSpacing(9)
+        brand_row.setContentsMargins(4, 0, 4, 0)
+        brand_row.setSpacing(10)
         brand_icon = QLabel()
         brand_icon.setObjectName("appLogoTile")
         brand_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        brand_icon.setPixmap(load_app_icon().pixmap(28, 28))
-        brand_icon.setFixedSize(34, 34)
-        brand_row.addWidget(brand_icon)
+        brand_icon.setPixmap(load_app_icon().pixmap(32, 32))
+        brand_icon.setFixedSize(36, 36)
         brand_text = QVBoxLayout()
-        brand_text.setSpacing(3)
+        brand_text.setSpacing(1)
         title_label = QLabel("NetOps Suite")
         title_label.setObjectName("appTitle")
         version_label = QLabel(f"v{__version__}")
         version_label.setObjectName("appVersion")
         brand_text.addWidget(title_label)
         brand_text.addWidget(version_label)
+        brand_row.addWidget(brand_icon)
         brand_row.addLayout(brand_text, 1)
         nav_layout.addLayout(brand_row)
-        nav_layout.addSpacing(14)
-        caption = QLabel("네트워크 작업")
-        caption.setObjectName("navigationCaption")
-        nav_layout.addWidget(caption)
+        nav_layout.addSpacing(10)
+        nav_layout.addWidget(WireStripe(4))
+        nav_layout.addSpacing(10)
         nav_layout.addWidget(self.nav_list, 1)
         self.settings_button = QToolButton()
         self.settings_button.setObjectName("sideUtilityButton")
         self.settings_button.setText("설정")
-        self.settings_button.setIcon(icon("settings-2", "#b7cbea", 18))
+        self.settings_button.setIcon(icon("settings-2", tokens.SIDEBAR_ICON, 18, 5, tokens.ON_ACCENT))
         self.settings_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.settings_button.setCheckable(True)
         self.settings_button.clicked.connect(lambda: self.navigate_to("settings"))
-        nav_layout.addWidget(self.settings_button)
-        utility_row = QHBoxLayout()
-        utility_row.setContentsMargins(0, 0, 0, 0)
-        utility_row.setSpacing(6)
-        self.restart_admin_action = QAction("관리자", self)
+        self.restart_admin_action = QAction("관리자로 다시 실행", self)
         self.restart_admin_action.setToolTip("관리자 권한으로 다시 실행")
-        self.restart_admin_action.setIcon(icon("shield-check", "#b7cbea", 18))
+        self.restart_admin_action.setIcon(icon("shield-check", tokens.SIDEBAR_ICON, 18, 5, tokens.ON_ACCENT))
         self.admin_button = QToolButton()
         self.admin_button.setDefaultAction(self.restart_admin_action)
         self.view_button = make_menu_button(
             "보기", self.view_menu, "앱 로그를 열거나 Ping·포트 확인 결과를 크게 봅니다."
         )
-        self.view_button.setIcon(icon("panels-top-left", "#b7cbea", 18))
+        self.view_button.setIcon(icon("panels-top-left", tokens.SIDEBAR_ICON, 18, 5, tokens.ON_ACCENT))
         self.view_button.installEventFilter(self)
         self.guide_action = QAction("도움말", self)
         self.guide_action.setToolTip("현재 작업의 짧은 안내를 엽니다 (F1)")
         self.guide_action.setShortcut(QKeySequence("F1"))
         self.guide_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
-        self.guide_action.setIcon(icon("circle-question-mark", "#b7cbea", 18))
+        self.guide_action.setIcon(icon("circle-question-mark", tokens.SIDEBAR_ICON, 18, 5, tokens.ON_ACCENT))
         self.addAction(self.guide_action)
         self.guide_button = QToolButton()
         self.guide_button.setAccessibleName("사용자 가이드")
         self.guide_button.setDefaultAction(self.guide_action)
-        # Same size, icon above text, equal width: the three never drift apart.
-        for button in (self.guide_button, self.admin_button, self.view_button):
+        # One column with the pages above: same height, icon beside the text.
+        for button in (self.guide_button, self.view_button, self.admin_button, self.settings_button):
             button.setObjectName("sideUtilityButton")
-            button.setProperty("utilityTile", True)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            button.setIconSize(QSize(18, 18))
-            button.setFixedHeight(52)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setIconSize(QSize(23, 18))
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            utility_row.addWidget(button, 1)
-        nav_layout.addLayout(utility_row)
+            button.setFixedHeight(34)
+            nav_layout.addWidget(button)
 
         content_panel = QFrame()
         content_panel.setObjectName("workspacePanel")
@@ -312,6 +313,7 @@ class MainWindow(QMainWindow):
 
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
+        self.log_view.setMaximumBlockCount(5000)  # the log files keep everything
         self.log_dock = QDockWidget("애플리케이션 로그", self)
         self.log_dock.setAllowedAreas(Qt.AllDockWidgetAreas)
         self.log_dock.setFeatures(
@@ -356,6 +358,16 @@ class MainWindow(QMainWindow):
         self.restart_admin_action.triggered.connect(self._restart_as_admin)
         self.guide_action.triggered.connect(lambda _checked=False: self.show_context_help())
         self.home_page.navigate_requested.connect(self.navigate_to)
+        self.home_page.refresh_requested.connect(self.interface_tab.refresh_adapters)
+        self.interface_tab.adapters_changed.connect(self.home_page.show_adapters)
+        self.interface_tab.adapters_changed.connect(self._confirm_adapter_query)
+        self.interface_tab.adapters_loading.connect(self.home_page.set_adapters_loading)
+        self.home_page.check_requested.connect(self._check_connection)
+        self.home_page.shown.connect(self._refresh_recent_files)
+        self.home_page.ping_requested.connect(self._open_ping_for)
+        self.home_page.dns_requested.connect(lambda: self.navigate_to("diagnostics", "dns"))
+        self.home_page.open_file_requested.connect(self._open_result_file)
+        self.home_page.open_folder_requested.connect(self._open_results_folder)
         self.diagnostics_tab.transfer_requested.connect(lambda: self.navigate_to("transfer"))
         self.diagnostics_tab.wireless_requested.connect(lambda: self.navigate_to("wireless"))
         if hasattr(self.interface_tab, "admin_requested"):
@@ -849,12 +861,7 @@ class MainWindow(QMainWindow):
 
     def _update_admin_status(self) -> None:
         text = "관리자 권한 사용 중" if self.state.is_admin else "관리자 권한 미사용"
-        accent = "#16a34a" if self.state.is_admin else "#d97706"
         self.admin_status_label.setText(text)
-        self.admin_status_label.setStyleSheet(
-            f"background:#ffffff; color:#344054; border:1px solid #d0d5dd; border-left:3px solid {accent}; "
-            "border-radius:4px; padding:3px 8px 3px 7px; font-weight:600;"
-        )
         if hasattr(self, "restart_admin_action"):
             self.restart_admin_action.setEnabled(not self.state.is_admin)
             self.restart_admin_action.setToolTip(
@@ -862,6 +869,50 @@ class MainWindow(QMainWindow):
                 if self.state.is_admin
                 else "관리자 권한으로 다시 실행"
             )
+
+    def _check_connection(self, targets: dict[str, str]) -> None:
+        """Ping this PC's gateway and DNS server for the start page."""
+
+        def show(results) -> None:
+            self.home_page.finish_check({
+                result.name: (result.avg_rtt or 0.0) if result.success else None for result in results
+            })
+
+        self._start_worker(
+            self.state.ping_service.run_multi_ping,
+            "\n".join(f"{name},{address}" for name, address in targets.items()),
+            2,
+            1500,
+            on_result=show,
+            on_error=self.home_page.fail_check,
+        )
+
+    def _open_ping_for(self, target: str) -> None:
+        """Open Ping, filled in unless something has been typed there."""
+        self.navigate_to("diagnostics", "ping")
+        edit = self.diagnostics_tab.ping_targets_edit
+        if target and not edit.toPlainText().strip():
+            edit.setPlainText(target)
+
+    def _refresh_recent_files(self) -> None:
+        self._start_worker(
+            recent_result_files,
+            Path(self.state.paths.exports_dir),
+            on_result=self.home_page.show_recent_files,
+            on_error=lambda _text: self.home_page.show_recent_files([]),
+        )
+
+    def _open_result_file(self, path: str) -> None:
+        if not Path(path).is_file():
+            QMessageBox.information(self, "안내", f"파일을 찾을 수 없습니다. 이동했거나 지운 파일입니다.\n{path}")
+            self._refresh_recent_files()
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+    def _open_results_folder(self) -> None:
+        folder = Path(self.state.paths.exports_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
     def _restart_as_admin(self) -> None:
         if self.state.is_admin:
@@ -971,6 +1022,30 @@ class MainWindow(QMainWindow):
         page = self.tab_widget.widget(index)
         if page in (self.interface_tab, self.diagnostics_tab, self.wireless_tab):
             page.start_initial_refresh()
+        elif page is self.home_page and self.interface_tab.reads_adapters_quickly:
+            self.interface_tab.start_initial_refresh()
+
+    def _confirm_adapter_query(self, _adapters: object) -> None:
+        """Once per version, compare the fast adapter list with PowerShell's."""
+        service = self.state.network_interface_service
+        if self._adapter_query_confirmed or not getattr(service, "use_native_query", False):
+            return
+        self._adapter_query_confirmed = True
+        saved = self.state.app_config.get("adapter_query")
+        if isinstance(saved, dict) and saved.get("version") == __version__:
+            return
+        self._start_worker(
+            service.confirm_native_query,
+            on_result=self._store_adapter_query_result,
+            on_error=lambda text: self.state.logger.warning("Adapter query comparison failed: %s", text),
+        )
+
+    def _store_adapter_query_result(self, confirmed: object) -> None:
+        config = dict(self.state.app_config)
+        config["adapter_query"] = {"version": __version__, "powershell": not confirmed}
+        self.state.save_app_config(config)
+        if not confirmed:
+            self.interface_tab.refresh_adapters()
 
     def _save_ui_state(self) -> None:
         if bool(getattr(self.state, "settings_reset_pending_restart", False)):
@@ -1263,6 +1338,8 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self._save_ui_state()
+        # Gone from the screen at once; jobs that are still running end behind it.
+        self.hide()
         self.shutdown()
         super().closeEvent(event)
 
@@ -1286,6 +1363,9 @@ class MainWindow(QMainWindow):
             shutdown = getattr(tab, "shutdown", None)
             if callable(shutdown):
                 shutdown()
+        stop_waiting = getattr(self.state, "stop_waiting", None)
+        if callable(stop_waiting):
+            stop_waiting()
         thread_pool = getattr(self.state, "thread_pool", None)
         if thread_pool is not None:
             thread_pool.waitForDone(5000)

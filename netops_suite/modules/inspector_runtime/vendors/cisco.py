@@ -6,15 +6,17 @@ Cisco 장비의 명령어, 파싱 규칙, 핸들러 클래스를 제공합니다
 """
 
 from core import telnet_compat as telnetlib
-import time
 import logging
 import re
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
+from core.netmiko_commands import BACKUP_READ_TIMEOUT, PromptedCommands
 from core.ssh_compat import compatible_connect_handler as ConnectHandler
-from netmiko.base_connection import BaseConnection
 
 from vendors.base import CustomDeviceHandler, register_handler
+
+if TYPE_CHECKING:
+    from netmiko.base_connection import BaseConnection
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +149,7 @@ class CiscoIosSSHHandler(CustomDeviceHandler):
     def __init__(self, device, timeout: int = 30, session_log_file: Optional[str] = None):
         super().__init__(device, timeout, session_log_file)
         self.conn: Optional[BaseConnection] = None
+        self.commands: Optional[PromptedCommands] = None
 
     def _build_params(self) -> dict:
         enable_password = self.device.get("enable_password") or self.device.get("password")
@@ -180,15 +183,19 @@ class CiscoIosSSHHandler(CustomDeviceHandler):
         if not self.conn:
             raise ConnectionError("Netmiko 연결이 초기화되지 않았습니다.")
         self.conn.enable()
-        output = self.conn.send_command_timing("terminal length 0")
+        self.commands = PromptedCommands(self.conn, None if self.typed_by_user else self._answers.cancelled)
+        output = self.commands.apply("terminal length 0")
         self.log_output("terminal length 0 명령어 후", output)
 
     def send_command(self, command: str, timeout: Optional[int] = None) -> str:
         if not self.conn:
             raise ConnectionError("Netmiko 연결이 초기화되지 않았습니다.")
-        read_timeout = int(timeout or 30)
+        # The engine only passes a time for the backup, which can take long.
+        read_timeout = max(int(timeout), BACKUP_READ_TIMEOUT) if timeout else 30
         self.log_output(f"명령어 실행: {command}", "")
-        output = self.conn.send_command(command, read_timeout=read_timeout, strip_command=True, strip_prompt=True)
+        if self.commands is None:
+            self.commands = PromptedCommands(self.conn, None if self.typed_by_user else self._answers.cancelled)
+        output = self.commands.run(command, read_timeout=read_timeout, strip_command=True, strip_prompt=True)
         self.log_output("정리된 명령어 결과", output)
         return output.strip()
 
@@ -196,6 +203,7 @@ class CiscoIosSSHHandler(CustomDeviceHandler):
         if self.conn:
             self.conn.disconnect()
         self.conn = None
+        self.commands = None
 
 
 @register_handler('cisco', 'legacy', 'telnet')
@@ -222,29 +230,32 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
             # 초기 출력 로깅
             output = text.decode('utf-8', errors='ignore')
             self.log_output("초기 프롬프트", output)
+            self._answers.note(output)
             
             # Password 프롬프트가 먼저 나온 경우 (username이 필요 없는 경우)
             if index == 0:
-                self.tn.write(self.device['password'].encode('utf-8') + b"\n")
-                time.sleep(2)
+                self._type(self.device['password'], secret=True)
+                self._pause(2)
             # Username 프롬프트가 먼저 나온 경우 (일반적인 경우)
             else:
                 # username이 제공된 경우에만 사용
                 if 'username' in self.device and self.device['username']:
-                    self.tn.write(self.device['username'].encode('utf-8') + b"\n")
-                    time.sleep(1)
+                    self._type(self.device['username'], secret=True)
+                    self._pause(1)
                 else:
                     # username이 제공되지 않은 경우 엔터 키 입력
-                    self.tn.write(b"\n")
-                    time.sleep(1)
+                    self._type("", secret=True)
+                    self._pause(1)
                 
                 # Password 입력
-                self.tn.read_until(b"Password:", timeout=10)
-                self.tn.write(self.device['password'].encode('utf-8') + b"\n")
-                time.sleep(2)
+                if "Password:" not in self._answers.read():
+                    self.tn.read_until(b"Password:", timeout=10)
+                    self._answers.note("Password:")
+                self._type(self.device['password'], secret=True)
+                self._pause(2)
             
             # 로그인 후 출력 확인
-            output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+            output = self._answers.read()
             self.log_output("로그인 후 출력", output)
             
             # 로그인 성공 확인 (프롬프트에 > 또는 # 포함 확인)
@@ -253,8 +264,8 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
                 return True
             else:
                 # 추가 시간 대기 후 다시 확인
-                time.sleep(3)
-                output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+                self._pause(3)
+                output = self._answers.read()
                 
                 if ">" in output or "#" in output:
                     self.logger.debug("로그인 성공 (추가 대기 후): %s", self.device['ip'])
@@ -283,9 +294,9 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
         
         try:
             # 현재 프롬프트 확인
-            self.tn.write(b"\n")
-            time.sleep(1)
-            output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+            self._type("")
+            self._pause(1)
+            output = self._answers.read()
             
             # enable 모드(#)인지 확인
             if "#" in output:
@@ -294,30 +305,33 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
                 return True
             
             # enable 명령 실행
-            self.tn.write(b"enable\n")
-            time.sleep(1)
+            self._type("enable")
+            self._pause(1)
             
             # Password 프롬프트 대기
-            index, match, text = self.tn.expect([b"Password:", b"#"], timeout=5)
+            output = self._answers.read()
+            if "Password:" not in output and "#" not in output:
+                _index, _match, text = self.tn.expect([b"Password:", b"#"], timeout=5)
+                output += text.decode('utf-8', errors='ignore')
+                self._answers.note(output)
             
             # Password 프롬프트가 나온 경우
-            if index == 0:
+            if "Password:" in output:
                 # enable_password가 설정된 경우 해당 값 사용, 아니면 기본 password 사용
                 password = self.device.get('enable_password', self.device['password'])
-                self.tn.write(password.encode('utf-8') + b"\n")
-                time.sleep(2)
-            
-            # enable 모드 진입 확인
-            output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+                self._type(password, secret=True)
+                self._pause(2)
+                # enable 모드 진입 확인
+                output = self._answers.read()
             self.log_output("enable 명령 실행 후 출력", output)
             
             if "#" in output:
                 self.logger.debug("enable 모드 진입 성공: %s", self.device['ip'])
                 
                 # terminal length 0 설정
-                self.tn.write(b"terminal length 0\n")
-                time.sleep(1)
-                output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+                self._type("terminal length 0")
+                self._pause(1)
+                output = self._answers.read()
                 self.log_output("terminal length 0 명령 실행 결과", output)
                 
                 return True
@@ -338,22 +352,23 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
         
         try:
             # 명령어 전송
-            self.tn.write(command.encode('utf-8') + b"\n")
-            time.sleep(timeout)
+            self._type(command)
+            self._pause(timeout)  # 답이 끝나면 바로 진행
             
             # 결과 읽기
-            output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+            output = self._answers.read()
             
             # 명령어와 프롬프트 제거 처리
             lines = output.splitlines()
             
             # '--More--' 처리
-            full_output = output
+            full_output = chunk = output
             
-            while "--More--" in full_output:
-                self.tn.write(b" ")  # Space를 보내서 더 보기
-                time.sleep(1)
-                chunk = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+            # 방금 받은 페이지에 More 표시가 있을 때만 계속 넘김
+            while "--More--" in chunk:
+                self._press(" ")  # Space를 보내서 더 보기
+                self._pause(1)
+                chunk = self._answers.read()
                 full_output += chunk
                 
                 # 무한루프 방지 (일정 크기 이상이면 종료)
@@ -396,7 +411,7 @@ class CiscoLegacyTelnetHandler(CustomDeviceHandler):
         if self.tn:
             try:
                 self.tn.write(b"exit\n")
-                time.sleep(1)
+                self._wait_closed(1)
             except Exception:
                 pass
             

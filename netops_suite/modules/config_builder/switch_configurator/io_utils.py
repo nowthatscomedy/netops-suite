@@ -5,8 +5,7 @@ from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Iterable
 
-import yaml
-from openpyxl import load_workbook
+from netops_suite.core.yaml_files import load_yaml
 
 from .models import (
     AUTO_INCREMENT_MODES,
@@ -23,7 +22,7 @@ SUPPORTED_PROFILE_EXTENSIONS = {".yaml", ".yml"}
 
 
 def parse_profile_yaml(text: str, source: str) -> Profile:
-    raw = yaml.safe_load(text) or {}
+    raw = load_yaml(text) or {}
     if not isinstance(raw, dict):
         raise ValueError("프로파일 YAML 최상위 구조는 object(dict)여야 합니다.")
 
@@ -270,6 +269,8 @@ def _load_device_records_from_csv_text(text: str) -> list[DeviceRecord]:
 
 
 def _load_device_records_from_xlsx_bytes(content: bytes) -> list[DeviceRecord]:
+    from openpyxl import load_workbook  # only when an Excel file is opened
+
     workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
     sheet = workbook.active
     rows = list(sheet.iter_rows(values_only=True))

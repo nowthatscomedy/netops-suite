@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFormLayout,
@@ -43,12 +42,15 @@ from app.utils.validators import (
 )
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
 class InterfaceTab(QWidget):
     status_message = Signal(str)
     admin_requested = Signal()
+    adapters_changed = Signal(object)
+    adapters_loading = Signal(bool)
 
     def __init__(self, state: AppState, parent=None) -> None:
         super().__init__(parent)
@@ -68,16 +70,21 @@ class InterfaceTab(QWidget):
         if self._startup_refresh_requested:
             return
         self._startup_refresh_requested = True
-        if not self.state.is_admin:
+        if not self.state.is_admin and not self.reads_adapters_quickly:
             self._show_admin_refresh_skipped()
             return
         self.refresh_adapters()
+
+    @property
+    def reads_adapters_quickly(self) -> bool:
+        """Windows answers directly, so nothing speaks against reading at startup."""
+        return bool(getattr(self.state.network_interface_service, "use_native_query", False))
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
-        layout.addWidget(make_page_header("내 PC의 IP 변경", "어댑터와 적용할 설정을 선택한 뒤 변경 내용을 검토하세요."))
+        layout.addWidget(make_page_header("내 PC의 IP 변경", page="interface"))
 
         self.admin_banner = QWidget()
         admin_layout = QHBoxLayout(self.admin_banner)
@@ -101,6 +108,8 @@ class InterfaceTab(QWidget):
         self.loading_label.hide()
         self.loading_bar = QProgressBar()
         self.loading_bar.setRange(0, 0)
+        self.loading_bar.setTextVisible(False)
+        self.loading_bar.setFixedHeight(4)
         self.loading_bar.setMaximumWidth(220)
         self.loading_bar.hide()
         top_row.addWidget(self.refresh_button)
@@ -124,9 +133,10 @@ class InterfaceTab(QWidget):
         self.adapter_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.adapter_table.verticalHeader().setVisible(False)
         self.adapter_table.horizontalHeader().setStretchLastSection(True)
-        self.adapter_empty_label = make_empty_state("새로고침을 눌러 어댑터 목록을 불러오세요.")
-        adapter_layout.addWidget(self.adapter_table)
-        adapter_layout.addWidget(self.adapter_empty_label)
+        self.adapter_empty_label = make_empty_state("새로고침을 눌러 어댑터 목록을 불러오세요.", "network")
+        adapter_layout.addWidget(self.adapter_empty_label, 1)
+        adapter_layout.addWidget(self.adapter_table, 1)
+        self.adapter_table.hide()
         splitter.addWidget(adapter_group)
 
         right_panel = QWidget()
@@ -175,11 +185,11 @@ class InterfaceTab(QWidget):
         apply_row.addWidget(self.save_current_button)
         apply_row.addStretch(1)
 
-        form_layout.addRow("인터페이스", self.selected_interface_label)
-        form_layout.addRow("적용 모드", self.mode_combo)
         self.current_settings_label = QLabel("어댑터를 선택하세요.")
         self.current_settings_label.setWordWrap(True)
-        form_group_layout.addWidget(self.current_settings_label)
+        form_layout.addRow("인터페이스", self.selected_interface_label)
+        form_layout.addRow("현재 설정", self.current_settings_label)
+        form_layout.addRow("적용 모드", self.mode_combo)
         self.static_fields = QWidget()
         static_form = QFormLayout(self.static_fields)
         static_form.setContentsMargins(0, 0, 0, 0)
@@ -199,7 +209,7 @@ class InterfaceTab(QWidget):
         button_row = QGridLayout()
         self.profile_apply_button = make_action_button(
             "적용",
-            ActionKind.PRIMARY,
+            ActionKind.EDIT,
             tooltip="저장된 프로파일을 선택한 인터페이스에 적용하기 전 변경 내용을 확인합니다.",
         )
         self.profile_add_button = make_action_button("추가", ActionKind.ADD, tooltip="새 IP 프로파일을 추가합니다.")
@@ -286,10 +296,7 @@ class InterfaceTab(QWidget):
             self.admin_label.setText(
                 "IP를 변경하려면 관리자 권한으로 다시 실행하세요."
             )
-            self.admin_label.setStyleSheet(
-                "background:transparent; color:#475467; padding:4px 0 4px 9px; "
-                "border:0; border-left:3px solid #fdba74; font-weight:500;"
-            )
+            self.admin_label.setStyleSheet(f"color:{tokens.WARN};")
 
     def _update_admin_ui(self) -> None:
         self._update_admin_banner()
@@ -332,6 +339,7 @@ class InterfaceTab(QWidget):
         self.adapter_table.setEnabled(not loading)
         self.loading_label.setVisible(loading)
         self.loading_bar.setVisible(loading)
+        self.adapters_loading.emit(loading)
         if loading:
             self.status_message.emit("인터페이스 정보를 불러오는 중입니다...")
 
@@ -349,7 +357,7 @@ class InterfaceTab(QWidget):
             values = [
                 adapter.name,
                 adapter.interface_description,
-                "연결됨" if adapter.status.lower() == "up" else adapter.status,
+                adapter.status_text(),
                 "사용" if adapter.dhcp_enabled else "사용 안 함",
                 adapter.ipv4 or "-",
                 format_prefix(adapter.prefix_length) if adapter.prefix_length else "-",
@@ -358,13 +366,13 @@ class InterfaceTab(QWidget):
             ]
             for column, value in enumerate(values):
                 item = make_table_item(value)
-                if column == 2:
-                    item.setForeground(QColor("#182230"))
                 self.adapter_table.setItem(row, column, item)
             if preferred_name and adapter.name == preferred_name:
                 selected_row = row
 
         self.adapter_empty_label.setVisible(not bool(adapters))
+        self.adapter_table.setVisible(bool(adapters))
+        self.adapters_changed.emit(adapters)
         if adapters:
             self.adapter_table.selectRow(selected_row)
             if self._pending_ui_state:
@@ -402,7 +410,7 @@ class InterfaceTab(QWidget):
             self._update_action_states()
             return
         self.selected_interface_label.setText(adapter.name)
-        self.current_settings_label.setText("현재 설정 · " + " · ".join(self._adapter_summary_lines(adapter)))
+        self.current_settings_label.setText("\n".join(self._adapter_summary_lines(adapter)))
         self.mode_combo.setCurrentIndex(0 if adapter.dhcp_enabled else 1)
         self.ip_edit.setText(adapter.ipv4 or "")
         self.prefix_edit.setText(str(adapter.prefix_length or 24))

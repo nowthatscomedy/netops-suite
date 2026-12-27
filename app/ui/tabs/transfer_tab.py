@@ -13,7 +13,7 @@ class TransferTab(QWidget):
         self.diagnostics = diagnostics
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.addWidget(make_page_header("파일 전송", "작업과 프로토콜을 고르고 접속 정보를 입력하세요."))
+        layout.addWidget(make_page_header("파일 전송", page="transfer"))
         self.transfer_page = diagnostics.take_transfer_page()
         layout.addWidget(self.transfer_page, 1)
         self.transfer_page.show()

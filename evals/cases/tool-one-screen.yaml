@@ -1,0 +1,20 @@
+title: 화면 검사를 고른 장면만 돌릴 수 있다
+layer: 도구
+happened: >
+  2026-12-25: 장면 3개가 실패했는데 66개를 모두 다시 돌렸다(55초씩 3번). 없는 옵션 --scenarios를 6번 불러 결과 없이 끝난 적도 있다.
+checks:
+  - what: 장면 하나만 찍는다
+    seconds: 60
+    python: |
+      import subprocess, sys
+      out = place / "one"
+      done = subprocess.run([sys.executable, "scripts/run_offscreen_qa.py", "--scenario", "dns_and_commands", "--output", str(out)], capture_output=True, text=True, encoding="utf-8")
+      pictures = [path.name for path in out.rglob("*.png")]
+      raise SystemExit(0 if done.returncode == 0 and len(pictures) == 1 else f"exit {done.returncode}, pictures {pictures}: {done.stderr[-200:]}")
+  - what: 없는 장면 이름은 바로 알려 준다
+    seconds: 60
+    python: |
+      import subprocess, sys
+      done = subprocess.run([sys.executable, "scripts/run_offscreen_qa.py", "--scenario", "no_such_scene", "--output", str(place / "none")], capture_output=True, text=True, encoding="utf-8")
+      text = done.stdout + done.stderr
+      raise SystemExit(0 if done.returncode and "no_such_scene" in text and "unrecognized arguments" not in text else text[-200:])

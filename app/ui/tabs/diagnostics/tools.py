@@ -40,6 +40,7 @@ from app.utils.validators import ValidationError, calculate_subnet_details, vali
 from app.utils.log_format import append_timestamped, timestamp_lines
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
@@ -47,6 +48,8 @@ class ToolsDiagnosticsMixin:
     def _build_command_tools_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         command_row = QHBoxLayout()
         self.command_tool_combo = NoWheelComboBox()
@@ -100,6 +103,7 @@ class ToolsDiagnosticsMixin:
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         input_group = QGroupBox("입력")
         input_layout = QVBoxLayout(input_group)
@@ -130,19 +134,20 @@ class ToolsDiagnosticsMixin:
 
         self.subnet_calc_status_label = QLabel("IPv4와 프리픽스를 입력하면 서브넷 정보를 계산합니다.")
         self.subnet_calc_status_label.setWordWrap(True)
-        self.subnet_calc_status_label.setStyleSheet("color:#475467;")
+        self.subnet_calc_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         input_layout.addWidget(self.subnet_calc_status_label)
         layout.addWidget(input_group)
 
         result_group = QGroupBox("계산 결과")
         result_layout = QVBoxLayout(result_group)
         summary_grid = QGridLayout()
+        summary_grid.setContentsMargins(0, 0, 0, 0)
         self.subnet_calc_summary_labels: dict[str, QLabel] = {}
         cards = [
-            ("network_address", "네트워크 주소", "#182230"),
-            ("host_range", "사용 가능 범위", "#182230"),
-            ("broadcast_address", "브로드캐스트", "#182230"),
-            ("usable_hosts", "사용 가능 호스트", "#182230"),
+            ("network_address", "네트워크 주소", tokens.TEXT),
+            ("host_range", "사용 가능 범위", tokens.TEXT),
+            ("broadcast_address", "브로드캐스트", tokens.TEXT),
+            ("usable_hosts", "사용 가능 호스트", tokens.TEXT),
         ]
         for index, (key, title, color) in enumerate(cards):
             card, value_label = self._build_subnet_metric_card(title, color)
@@ -153,10 +158,7 @@ class ToolsDiagnosticsMixin:
         self.subnet_calc_summary_widget.setLayout(summary_grid)
         result_layout.addWidget(self.subnet_calc_summary_widget)
 
-        self.subnet_calc_result_hint = QLabel("계산 후 요약 카드와 상세 네트워크 정보를 아래에서 확인할 수 있습니다.")
-        self.subnet_calc_result_hint.setStyleSheet("color:#475467; padding:4px 2px 2px 2px;")
-        result_layout.addWidget(self.subnet_calc_result_hint)
-        self.subnet_calc_empty_label = make_empty_state("IPv4와 프리픽스/마스크를 입력하고 서브넷 계산을 누르면 결과가 표시됩니다.")
+        self.subnet_calc_empty_label = make_empty_state("IPv4와 프리픽스/마스크를 입력하고 계산을 누르면 결과가 표시됩니다.")
         result_layout.addWidget(self.subnet_calc_empty_label)
 
         self.subnet_calc_detail_table = QTableWidget(0, 2)
@@ -165,7 +167,7 @@ class ToolsDiagnosticsMixin:
         self.subnet_calc_detail_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.subnet_calc_detail_table.verticalHeader().setVisible(False)
         self.subnet_calc_detail_table.horizontalHeader().setStretchLastSection(True)
-        self.subnet_calc_detail_table.setAlternatingRowColors(True)
+        self.subnet_calc_detail_table.setShowGrid(False)
         self.subnet_calc_detail_table.setColumnWidth(0, 180)
         self.subnet_calc_detail_table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         set_table_minimums(self.subnet_calc_detail_table, 160, (1,))
@@ -190,6 +192,8 @@ class ToolsDiagnosticsMixin:
         content = QWidget()
         content.setObjectName("arpPageContent")
         layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         group = QGroupBox("같은 대역 장비 찾기 (ARP 스캔)")
         form = QGridLayout(group)
@@ -202,9 +206,9 @@ class ToolsDiagnosticsMixin:
         self.arp_refresh_subnets_button = make_action_button("목록", ActionKind.REFRESH, tooltip="어댑터 목록을 불러옵니다.")
         self.arp_use_selected_subnet_button = make_action_button("자동 입력", ActionKind.UTILITY, tooltip="선택한 서브넷을 입력합니다.")
         self.arp_timeout_edit = QLineEdit()
-        self.arp_timeout_edit.setPlaceholderText("800")
+        self.arp_timeout_edit.setPlaceholderText("예: 800")
         self.arp_workers_edit = QLineEdit()
-        self.arp_workers_edit.setPlaceholderText("64")
+        self.arp_workers_edit.setPlaceholderText("예: 64")
         self.arp_workers_edit.setToolTip(
             "ARP 스캔은 각 대상에 동시에 Ping을 보내는 방식입니다. 값이 높을수록 빨라지지만 부하도 커집니다."
         )
@@ -213,7 +217,7 @@ class ToolsDiagnosticsMixin:
         self.arp_cancel_button.setEnabled(False)
         self.arp_refresh_oui_button = make_action_button("OUI 갱신", ActionKind.REFRESH, tooltip="OUI 캐시를 업데이트합니다.")
         self.arp_oui_status_label = QLabel()
-        self.arp_oui_status_label.setStyleSheet("color:#475467;")
+        self.arp_oui_status_label.setStyleSheet(f"color:{tokens.MUTED};")
 
         subnet_button_row = QHBoxLayout()
         subnet_button_row.addWidget(self.arp_subnet_combo, 1)
@@ -275,6 +279,8 @@ class ToolsDiagnosticsMixin:
     def _build_oui_lookup_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         group = QGroupBox("MAC 제조사 조회 (OUI)")
         form = QFormLayout(group)
@@ -292,7 +298,7 @@ class ToolsDiagnosticsMixin:
         self.oui_lookup_button = make_action_button("조회", ActionKind.PRIMARY, tooltip="MAC 주소의 제조사를 조회합니다.")
         self.oui_refresh_button = make_action_button("OUI 갱신", ActionKind.REFRESH, tooltip="OUI 캐시를 업데이트합니다.")
         self.oui_status_label = QLabel()
-        self.oui_status_label.setStyleSheet("color:#475467;")
+        self.oui_status_label.setStyleSheet(f"color:{tokens.MUTED};")
 
         action_row = QHBoxLayout()
         action_row.addWidget(self.oui_lookup_button)
@@ -442,12 +448,12 @@ class ToolsDiagnosticsMixin:
         self.subnet_calc_status_label.setText(
             f"계산 완료: {details['address_scope']} | 네트워크 {details['network_address']} | 사용 가능 호스트 {details['usable_hosts']}"
         )
-        self.subnet_calc_status_label.setStyleSheet("color:#475467;")
+        self.subnet_calc_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         self._populate_subnet_calc_results(details)
 
     def refresh_subnet_calc_interfaces(self) -> None:
         self.subnet_calc_status_label.setText("인터페이스 목록을 불러오는 중입니다...")
-        self.subnet_calc_status_label.setStyleSheet("color:#475467;")
+        self.subnet_calc_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         self._start_worker(
             self.state.network_interface_service.list_adapters,
             on_result=self._populate_subnet_calc_interfaces,
@@ -494,10 +500,10 @@ class ToolsDiagnosticsMixin:
 
         if candidates:
             self.subnet_calc_status_label.setText(f"사용 가능한 인터페이스 {len(candidates)}개를 찾았습니다.")
-            self.subnet_calc_status_label.setStyleSheet("color:#475467;")
+            self.subnet_calc_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         else:
             self.subnet_calc_status_label.setText("사용 가능한 인터페이스를 찾지 못했습니다.")
-            self.subnet_calc_status_label.setStyleSheet("color:#475467;")
+            self.subnet_calc_status_label.setStyleSheet(f"color:{tokens.MUTED};")
             self._clear_subnet_calc_results()
 
     def use_selected_subnet_calc_interface(self) -> None:
@@ -631,11 +637,11 @@ class ToolsDiagnosticsMixin:
                 item = make_table_item(value)
                 if column == 3:
                     if entry.reachable:
-                        item.setForeground(QColor("#1b5e20"))
+                        item.setForeground(QColor(tokens.OK))
                     elif entry.mac_address:
-                        item.setForeground(QColor("#ef6c00"))
+                        item.setForeground(QColor(tokens.WARN))
                     else:
-                        item.setForeground(QColor("#b71c1c"))
+                        item.setForeground(QColor(tokens.ERROR))
                 elif column == 4 and detection_color is not None:
                     item.setForeground(detection_color)
                 self.arp_table.setItem(row, column, item)
@@ -674,7 +680,7 @@ class ToolsDiagnosticsMixin:
             previous_mac = previous_map.get(entry.ip_address, "")
             if normalized_mac and previous_mac and previous_mac != normalized_mac:
                 labels.append("IP 충돌 의심")
-                color = QColor("#b71c1c")
+                color = QColor(tokens.ERROR)
                 changed_entries.append(
                     (entry.ip_address, self._format_mac(previous_mac), self._format_mac(normalized_mac))
                 )
@@ -683,7 +689,7 @@ class ToolsDiagnosticsMixin:
             if duplicate_ips:
                 labels.append(f"중복 MAC ({len(duplicate_ips)} IP)")
                 if color is None:
-                    color = QColor("#ef6c00")
+                    color = QColor(tokens.WARN)
 
             detection_map[entry.ip_address] = (" / ".join(labels) if labels else "정상", color)
 
@@ -778,11 +784,11 @@ class ToolsDiagnosticsMixin:
                 item = make_table_item(value)
                 if column == 4:
                     if judgment == "제조사 확인됨":
-                        item.setForeground(QColor("#1b5e20"))
+                        item.setForeground(QColor(tokens.OK))
                     elif judgment == "입력 형식 확인 필요":
-                        item.setForeground(QColor("#b71c1c"))
+                        item.setForeground(QColor(tokens.ERROR))
                     else:
-                        item.setForeground(QColor("#ef6c00"))
+                        item.setForeground(QColor(tokens.WARN))
                 self.oui_table.setItem(row, column, item)
 
             summary_name = name if name != mac_address else f"항목 {index}"
@@ -824,7 +830,18 @@ class ToolsDiagnosticsMixin:
             output_widget.setPlainText(timestamp_lines(result.message + ("\n\n" + result.details if result.details else "")))
 
     def _refresh_oui_status_labels(self) -> None:
-        summary = self.state.oui_service.cache_summary()
+        service = self.state.oui_service
+        if not getattr(service, "loaded", True):
+            # 55,000 entries: read them in the background when a page needs them.
+            self._show_oui_summary("OUI 데이터를 불러오는 중입니다...")
+            if self._tools_startup_requested:
+                self._start_worker(
+                    service.cache_summary, on_result=self._show_oui_summary, error_title="OUI 데이터 읽기 실패"
+                )
+            return
+        self._show_oui_summary(service.cache_summary())
+
+    def _show_oui_summary(self, summary: str) -> None:
         if hasattr(self, "arp_oui_status_label"):
             self.arp_oui_status_label.setText(summary)
         if hasattr(self, "oui_status_label"):

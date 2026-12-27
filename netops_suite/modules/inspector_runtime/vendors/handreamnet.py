@@ -8,9 +8,9 @@ Handreamnet 장비의 명령어, 파싱 규칙, 핸들러 클래스를 제공합
 from __future__ import annotations
 
 import logging
-import time
 from typing import Optional
 
+from core.answer_wait import without_paging
 from core.ssh_compat import CompatibleSSHClient
 
 from vendors.base import CustomDeviceHandler, register_handler
@@ -189,7 +189,7 @@ class HandreamnetHnSSHHandler(CustomDeviceHandler):
             self.channel = self.ssh.invoke_shell(width=200, height=1000)
             self.channel.settimeout(self.timeout)
 
-            time.sleep(2)
+            self._pause(2)
             output = self._read_channel()
             self.log_output("초기 출력", output)
 
@@ -208,40 +208,34 @@ class HandreamnetHnSSHHandler(CustomDeviceHandler):
 
     def _read_channel(self) -> str:
         """채널에서 출력 읽기"""
-        output = ""
-        time.sleep(0.5)
-        if self.channel and self.channel.recv_ready():
-            while self.channel.recv_ready():
-                output += self.channel.recv(65535).decode("utf-8", "ignore")
-                time.sleep(0.1)
-        return output
+        return self._answers.read(settle=0.5)
 
     def enable(self) -> None:
         """특권 모드 진입"""
         if not self.channel:
             raise ConnectionError("SSH 채널이 연결되지 않았습니다.")
 
-        self.channel.send("\n")
-        time.sleep(0.5)
+        self._type("")
+        self._pause(0.5)
         output = self._read_channel()
         last_line = output.strip().splitlines()[-1] if output.strip() else ""
         self.prompt = last_line.strip()
 
         if "#" not in self.prompt and ">" in self.prompt:
-            self.channel.send("enable\n")
-            time.sleep(1)
+            self._type("enable")
+            self._pause(1)
             output = self._read_channel()
             self.log_output("enable 명령어 후", output)
 
             if "Password:" in output:
                 enable_password = self.device.get("enable_password", self.device["password"])
-                self.channel.send(enable_password + "\n")
-                time.sleep(1)
+                self._type(enable_password, secret=True)
+                self._pause(1)
                 output = self._read_channel()
                 self.log_output("enable 비밀번호 입력 후", output)
 
-        self.channel.send("terminal length 0\n")
-        time.sleep(1)
+        self._type("terminal length 0")
+        self._pause(1)
         output = self._read_channel()
         self.log_output("terminal length 0 명령어 후", output)
 
@@ -255,20 +249,20 @@ class HandreamnetHnSSHHandler(CustomDeviceHandler):
 
         self.log_output(f"명령어 실행: {command}", "")
         self._read_channel()
-        self.channel.send(command + "\n")
+        self._type(command)
 
         full_output = ""
-        time.sleep(2)
+        self._pause(2)
         for _ in range(50):
             output_chunk = self._read_channel()
             full_output += output_chunk
             if "--More--" in output_chunk:
-                self.channel.send(" ")
-                time.sleep(1)
+                self._press(" ")
+                self._pause(1)
             else:
                 break
 
-        lines = full_output.splitlines()
+        lines = without_paging(full_output).splitlines()
         if not lines:
             return ""
         if command.strip() in lines[0]:

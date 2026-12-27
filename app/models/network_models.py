@@ -4,6 +4,20 @@ from dataclasses import dataclass, field
 import re
 
 
+# Windows names the state of an adapter in English, whatever its language.
+_ADAPTER_STATUS_TEXTS = {
+    "up": "연결됨",
+    "disconnected": "연결 안 됨",
+    "down": "연결 안 됨",
+    "lowerlayerdown": "연결 안 됨",
+    "disabled": "사용 안 함",
+    "notpresent": "장치 없음",
+    "dormant": "대기 중",
+    "testing": "시험 중",
+    "unknown": "알 수 없음",
+}
+
+
 @dataclass(slots=True)
 class NetworkAdapterInfo:
     name: str
@@ -41,6 +55,14 @@ class NetworkAdapterInfo:
 
     def dns_text(self) -> str:
         return ", ".join(self.dns_servers)
+
+    @property
+    def is_connected(self) -> bool:
+        return self.status.strip().casefold() == "up"
+
+    def status_text(self) -> str:
+        """The state in the words of the program; one it does not know stays as it is."""
+        return _ADAPTER_STATUS_TEXTS.get("".join(self.status.split()).casefold(), self.status) or "-"
 
 
 @dataclass(slots=True)

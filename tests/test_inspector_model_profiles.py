@@ -266,7 +266,10 @@ def test_inventory_model_is_optional_and_unmatched_model_reports_warning(
     tmp_path: Path,
 ):
     service = InspectorService(user_data_dir=tmp_path / "inspector")
-    service.save_custom_rules_text(_base_and_model_rules())
+    # The list check also looks whether the drivers named by a profile exist.
+    service.save_custom_rules_text(
+        _base_and_model_rules().replace("base_ssh", "cisco_ios").replace("model_ssh", "cisco_nxos")
+    )
     inventory = tmp_path / "inventory.xlsx"
     pd.DataFrame(
         [

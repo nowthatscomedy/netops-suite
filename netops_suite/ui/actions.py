@@ -4,8 +4,10 @@ from enum import Enum
 from typing import Iterable
 
 from PySide6.QtCore import QSize
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QHBoxLayout, QPushButton, QSizePolicy, QStyle
 
+from netops_suite.ui import tokens
 from netops_suite.ui.icons import icon as themed_icon
 
 
@@ -40,26 +42,31 @@ _ICON_MAP = {
     ActionKind.CANCEL: QStyle.StandardPixmap.SP_DialogCancelButton,
 }
 
-_NEUTRAL_PALETTE = ("#ffffff", "#182230", "#cbd5e1", "#f8fafc")
+# background, text, border, hover. One filled button per screen: the action
+# that moves the work on. Everything else is outlined.
+_NEUTRAL_PALETTE = (tokens.SURFACE, tokens.TEXT, tokens.CONTROL_LINE, tokens.HOVER)
+_FILLED_PALETTE = (tokens.ACCENT, tokens.ON_ACCENT, tokens.ACCENT, tokens.ACCENT_HOVER)
+_FILLED_KINDS = frozenset({ActionKind.PRIMARY, ActionKind.START})
 
-_PALETTE = {
-    ActionKind.PRIMARY: ("#2563eb", "#ffffff", "#2563eb", "#1d4ed8"),
-    ActionKind.SECONDARY: _NEUTRAL_PALETTE,
-    ActionKind.UTILITY: _NEUTRAL_PALETTE,
-    ActionKind.BROWSE: _NEUTRAL_PALETTE,
-    ActionKind.REFRESH: _NEUTRAL_PALETTE,
-    ActionKind.OPEN: _NEUTRAL_PALETTE,
-    ActionKind.SAVE: _NEUTRAL_PALETTE,
-    ActionKind.EXPORT: _NEUTRAL_PALETTE,
-    ActionKind.COPY: _NEUTRAL_PALETTE,
-    ActionKind.ADD: _NEUTRAL_PALETTE,
-    ActionKind.EDIT: _NEUTRAL_PALETTE,
-    ActionKind.START: ("#2563eb", "#ffffff", "#2563eb", "#1d4ed8"),
-    ActionKind.STOP: _NEUTRAL_PALETTE,
-    ActionKind.CANCEL: _NEUTRAL_PALETTE,
-    ActionKind.DELETE: _NEUTRAL_PALETTE,
-    ActionKind.DANGER: _NEUTRAL_PALETTE,
-}
+
+# Room between a button's icon and its text, on top of Qt's own few pixels.
+ICON_GAP = 3
+BUTTON_ICON_SIZE = QSize(16 + ICON_GAP, 16)
+
+
+def _icon_color(kind: ActionKind) -> str:
+    if kind in _FILLED_KINDS:
+        return tokens.ON_ACCENT
+    if kind in {ActionKind.DELETE, ActionKind.STOP, ActionKind.DANGER}:
+        return tokens.ERROR
+    if kind == ActionKind.CANCEL:
+        return tokens.MUTED
+    return tokens.ACCENT
+
+
+def button_icon(name: str) -> QIcon:
+    """An icon for an outlined button that replaces the one of its action kind."""
+    return themed_icon(name, tokens.ACCENT, 16, ICON_GAP)
 
 
 def make_action_button(
@@ -74,9 +81,9 @@ def make_action_button(
     action_kind = ActionKind(kind)
     button = QPushButton(text)
     button.setProperty("actionKind", action_kind.value)
-    button.setMinimumHeight(32)
-    button.setMaximumHeight(36)
-    button.setIconSize(QSize(16, 16))
+    button.setMinimumHeight(30)
+    button.setMaximumHeight(34)
+    button.setIconSize(BUTTON_ICON_SIZE)
     button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
     if min_width is not None:
         button.setMinimumWidth(min_width)
@@ -126,9 +133,9 @@ def _polish_existing_button(button: QPushButton, text: str | None, kind: ActionK
     if text is not None:
         button.setText(text)
     button.setProperty("actionKind", kind.value)
-    button.setMinimumHeight(max(button.minimumHeight(), 32))
-    button.setMaximumHeight(36)
-    button.setIconSize(QSize(16, 16))
+    button.setMinimumHeight(max(button.minimumHeight(), 30))
+    button.setMaximumHeight(34)
+    button.setIconSize(BUTTON_ICON_SIZE)
     icon = _standard_icon(kind)
     if icon is not None:
         button.setIcon(icon)
@@ -146,7 +153,7 @@ def _standard_icon(kind: ActionKind):
         ActionKind.EDIT: "pencil", ActionKind.START: "play",
     }
     if QApplication.instance() is not None and kind in names:
-        result = themed_icon(names[kind], "#ffffff" if kind == ActionKind.START else "#52627a", 16)
+        result = themed_icon(names[kind], _icon_color(kind), 16, ICON_GAP)
         if not result.isNull():
             return result
     pixmap = _ICON_MAP.get(kind)
@@ -159,32 +166,35 @@ def _standard_icon(kind: ActionKind):
 
 
 def _style_for(kind: ActionKind) -> str:
-    background, color, border, hover = _PALETTE.get(kind, _NEUTRAL_PALETTE)
+    background, color, border, hover = _FILLED_PALETTE if kind in _FILLED_KINDS else _NEUTRAL_PALETTE
+    hover_border = tokens.ACCENT_HOVER if kind in _FILLED_KINDS else tokens.ACCENT
+    weight = 600 if kind in _FILLED_KINDS else 400
+    focus = tokens.TEXT if kind in _FILLED_KINDS else tokens.ACCENT
     return f"""
 QPushButton {{
     background: {background};
     color: {color};
     border: 1px solid {border};
-    border-radius: 7px;
-    padding: 5px 11px;
+    border-radius: {tokens.RADIUS};
+    padding: 4px 11px;
     min-height: 20px;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: {weight};
 }}
 QPushButton:hover:!disabled {{
     background: {hover};
-    border-color: #98a2b3;
+    border-color: {hover_border};
 }}
 QPushButton:pressed {{
     background: {hover};
 }}
 QPushButton:focus {{
-    border: 2px solid #60a5fa;
-    padding: 4px 10px;
+    border: 2px solid {focus};
+    padding: 3px 10px;
 }}
 QPushButton:disabled {{
-    background: #eef2f6;
-    color: #98a2b3;
-    border-color: #d9e2ec;
+    background: {tokens.SUBTLE};
+    color: {tokens.DISABLED};
+    border-color: {tokens.LINE};
 }}
 """

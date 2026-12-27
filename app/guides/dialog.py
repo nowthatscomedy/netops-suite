@@ -34,6 +34,7 @@ from app.guides.render import (
     parse_quick_help,
     quick_help_card_html,
 )
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import make_action_button
 
 
@@ -166,24 +167,24 @@ class GuideDialog(QDialog):
         self._close_buttons = buttons
 
         self.setStyleSheet(
-            """
-            QDialog#guideDialog { background: #f7f7f5; }
-            QLabel#guideDialogTitle { color: #111827; font-size: 16px; font-weight: 700; }
-            QLabel#guideDocumentTitle { color: #111827; font-size: 15px; font-weight: 700;
+            tokens.fill("""
+            QDialog#guideDialog { background: @canvas@; }
+            QLabel#guideDialogTitle { color: @text@; font-size: 20px; font-weight: 600; }
+            QLabel#guideDocumentTitle { color: @text@; font-size: 16px; font-weight: 600;
                                         padding: 3px 2px 7px 2px; }
-            QFrame#guideIndexPanel, QFrame#guideContentPanel { background: #ffffff;
-                border: 1px solid #e4e7ec; border-radius: 5px; }
-            QTreeWidget#guideTree { border: 0; background: #ffffff; }
+            QFrame#guideIndexPanel, QFrame#guideContentPanel { background: @surface@;
+                border: 1px solid @line@; border-radius: @panel_radius@; }
+            QTreeWidget#guideTree { border: 0; background: @surface@; }
             QTreeWidget#guideTree::item { padding: 4px; }
-            QTreeWidget#guideTree::item:selected { background: #e4e2dd; color: #111827; }
+            QTreeWidget#guideTree::item:selected { background: @selected@; color: @text@; }
             QTextBrowser#guideBrowser, QTextBrowser#guideCardBrowser {
-                background: #ffffff; border: 0; padding: 8px; }
-            QTabBar#guideViewTabs::tab { padding: 6px 16px; margin-right: 4px; color: #475467;
-                border: 1px solid #d5dbe6; border-radius: 6px; background: #ffffff; }
-            QTabBar#guideViewTabs::tab:selected { color: #ffffff; background: #2457c5;
-                border-color: #2457c5; font-weight: 700; }
-            QLabel#guideStatusLabel { color: #667085; padding: 3px; }
-            """
+                background: @surface@; border: 0; padding: 8px; }
+            QTabBar#guideViewTabs::tab { padding: 6px 16px; margin-right: 4px; color: @muted@;
+                border: 1px solid transparent; border-bottom: 2px solid transparent; background: transparent; }
+            QTabBar#guideViewTabs::tab:selected { color: @text@;
+                border-bottom-color: @accent@; font-weight: 600; }
+            QLabel#guideStatusLabel { color: @muted@; padding: 3px; }
+            """)
         )
 
     def _connect_signals(self) -> None:

@@ -34,9 +34,7 @@ class ConfigBuilderTab(QWidget):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
 
-        self._page_header = make_page_header(
-            "설정 명령 만들기", "장비 값을 입력하고 CLI를 확인·저장하세요."
-        )
+        self._page_header = make_page_header("설정 명령 만들기", page="config_builder")
         self.full_editor_button = make_action_button(
             "전체 창",
             ActionKind.EDIT,

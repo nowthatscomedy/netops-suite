@@ -204,14 +204,14 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
             
             self.logger.debug("SSH 셸 호출 후 초기 프롬프트 대기 시작...")
             # 초기 셸 안정화 및 프롬프트 로드 시간 증가
-            time.sleep(2.5) # 기존 1초에서 2.5초로 늘림
+            self._pause(2.5) # 기존 1초에서 2.5초로 늘림
             output = self._read_channel() # 첫번째 읽기
 
             # 만약 초기 출력이 비어있거나 프롬프트가 없다면 엔터키로 유도
             if not output.strip() or (not output.strip().endswith('>') and not output.strip().endswith('#')):
                 self.logger.debug("초기 출력에 프롬프트 없음. 엔터키 전송 시도.")
-                self.channel.send("\n")
-                time.sleep(1) # 엔터 후 응답 대기
+                self._type("")
+                self._pause(1) # 엔터 후 응답 대기
                 output += self._read_channel() # 추가 출력 읽기
             
             self.log_output("SSH 초기 접속 및 프롬프트 확인 시도 후 출력", output)
@@ -237,13 +237,7 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
     
     def _read_channel(self):
         """SSH 채널에서 사용 가능한 모든 데이터 읽기"""
-        output = ""
-        if self.channel and self.channel.recv_ready():
-            while self.channel.recv_ready():
-                chunk = self.channel.recv(65535)
-                output += chunk.decode('utf-8', errors='ignore')
-                time.sleep(0.05) # 짧은 추가 대기
-        return output
+        return self._answers.read(gap=0.05)
     
     def enable(self):
         """특권 모드 진입"""
@@ -251,8 +245,8 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
         if self.prompt_char == '#':
             self.logger.info("이미 특권 모드(#)입니다.")
             # 페이징 비활성화 시도 (이미 # 모드일 경우도 대비)
-            self.channel.send("terminal length 0\n")
-            time.sleep(0.5)
+            self._type("terminal length 0")
+            self._pause(0.5)
             self.log_output("terminal length 0 시도 (이미 # 모드)", self._read_channel())
             return True
 
@@ -260,8 +254,8 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
             self.logger.error("특권 모드 진입을 위해 사용자 모드(>)여야 합니다.")
             return False
             
-        self.channel.send("enable\n")
-        time.sleep(0.5) # 명령어 전송 후 대기
+        self._type("enable")
+        self._pause(0.5) # 명령어 전송 후 대기
         output = self._read_channel()
         self.log_output("enable 명령어 전송 후", output)
 
@@ -272,14 +266,14 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
                 return False
             
             self.logger.debug("Enable 비밀번호 입력 시도")
-            self.channel.send(enable_password + "\n")
-            time.sleep(1) # 비밀번호 입력 후 프롬프트 변경 대기
+            self._type(enable_password, secret=True)
+            self._pause(1) # 비밀번호 입력 후 프롬프트 변경 대기
             
             # 프롬프트 확인을 위해 추가 데이터 읽기
             # clear buffer before finding prompt
             self._read_channel() # 기존 버퍼 클리어
-            self.channel.send("\n") # 엔터 보내서 프롬프트 유도
-            time.sleep(0.5)
+            self._type("") # 엔터 보내서 프롬프트 유도
+            self._pause(0.5)
             final_output = self._read_channel()
             self.log_output("Enable 비밀번호 입력 후 프롬프트 확인", final_output)
 
@@ -287,8 +281,8 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
                 self.prompt_char = '#'
                 self.logger.info("Enable 모드 진입 성공 (# 프롬프트 확인)")
                 # 페이징 비활성화 시도
-                self.channel.send("terminal length 0\n") # Ubiquoss에서 이 명령어가 동작하는지 확인 필요
-                time.sleep(0.5)
+                self._type("terminal length 0") # Ubiquoss에서 이 명령어가 동작하는지 확인 필요
+                self._pause(0.5)
                 self.log_output("terminal length 0 명령어 실행 시도", self._read_channel())
                 return True
             else:
@@ -309,43 +303,18 @@ class UbiquossE4020SSHHandler(CustomDeviceHandler):
         self.log_output(f"명령어 실행: {command}", "")
         self._read_channel() # 이전 출력 버퍼 비우기
         
-        self.channel.send(command + "\n")
+        self._type(command)
         
         full_output = ""
-        # 명령어 에코를 포함하여 첫 출력을 기다림 (짧은 시간)
-        time.sleep(0.5) 
+        # 명령어 에코를 포함하여 첫 출력을 기다림 (답이 끝나면 바로 진행)
+        finished = self._pause(0.5)
         full_output += self._read_channel()
 
-        max_pages = 50  # 무한 루프 방지
-        for _ in range(max_pages):
-            if "--More--" in full_output or " --More--" in full_output: # 다양한 More 형태 고려
-                self.logger.debug("More 프롬프트 감지됨. 스페이스 전송.")
-                self.channel.send(" ")
-                
-                page_output_segment = ""
-                wait_start_time = time.time()
-                # 다음 페이지 데이터가 나타날 때까지의 최대 대기 시간
-                poll_timeout_for_next_page = 2.0 # 이전 Axgate보다 약간 길게 설정해볼 수 있음
-
-                while not self.channel.recv_ready():
-                    if (time.time() - wait_start_time) > poll_timeout_for_next_page:
-                        self.logger.info("페이징: 다음 페이지 데이터 대기 시간 초과 (%ss).", poll_timeout_for_next_page)
-                        break 
-                    time.sleep(0.01) 
-                
-                if self.channel.recv_ready():
-                    page_output_segment = self._read_channel()
-                    full_output += page_output_segment
-                
-                if not page_output_segment and not self.channel.recv_ready(): 
-                    # 데이터를 못 받았고, 더 받을 것도 없으면 종료될 수 있음
-                    self.logger.debug("페이징: 스페이스 전송 후 추가 데이터 없음.")
-                    break
-            else:
-                # More 프롬프트가 없으면, 추가 데이터가 있는지 잠시 더 확인
-                time.sleep(0.3) # 최종 데이터 수집을 위한 짧은 대기
-                full_output += self._read_channel()
-                break 
+        if not finished and not self._answers.at_more:
+            # 추가 데이터가 있는지 잠시 더 확인
+            time.sleep(0.3) # 최종 데이터 수집을 위한 짧은 대기
+            full_output += self._read_channel()
+        full_output = self._read_pages(full_output) # --More-- 가 나오면 끝까지 넘김
         
         # 명령어 에코 및 프롬프트 제거
         lines = full_output.splitlines()
@@ -435,24 +404,30 @@ class UbiquossE4020Handler(CustomDeviceHandler):
             self.tn, self.device.get('username', ''), self.device.get('password', ''), self.timeout
         )
         self.log_output("로그인 후 출력", output)
+        self._answers.note(output)
         
         return True
     
     def enable(self):
         """특권 모드 진입"""
-        self.tn.write(b"enable\n")
-        time.sleep(1)
+        self._type("enable")
+        self._pause(1)
         
         # Enable 비밀번호 입력 (있는 경우) - str()로 명시적 변환
         if self.device.get('enable_password'):
-            self.tn.read_until(b"Password:", timeout=10)
-            self.tn.write(str(self.device['enable_password']).encode('utf-8') + b"\n")
-            time.sleep(2)
+            asked = self._answers.read()
+            # 비밀번호 없이 특권 모드로 들어간 장비에 비밀번호를 명령으로 입력하지 않음
+            if not asked.rstrip().endswith("#"):
+                if "password:" not in asked.lower():
+                    self.tn.read_until(b"Password:", timeout=10)
+                    self._answers.note("Password:")
+                self._type(self.device['enable_password'], secret=True)
+                self._pause(2)
         
         # terminal length 0 명령어 실행 (스크롤 없이 전체 출력)
-        self.tn.write(b"terminal length 0\n")
-        time.sleep(1)
-        output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+        self._type("terminal length 0")
+        self._pause(1)
+        output = self._answers.read()
         self.log_output("terminal length 0 명령어 실행 결과", output)
     
     def send_command(self, command, timeout=None):
@@ -462,9 +437,9 @@ class UbiquossE4020Handler(CustomDeviceHandler):
         
         self.log_output(f"명령어 실행: {command}", "")
         
-        self.tn.write(command.encode('utf-8') + b"\n")
-        time.sleep(timeout)  # 명령어 실행 결과 기다림
-        output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+        self._type(command)
+        self._pause(timeout)  # 명령어 실행 결과 기다림
+        output = self._read_pages(self._answers.read())
         
         # \r 문자 제거 추가
         output = output.replace('\r', '')

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import main as main_module
@@ -106,3 +109,57 @@ def test_main_handles_state_constructor_failure_without_unbound_cleanup(monkeypa
     )
 
     assert main_module.main() == 1
+
+
+def _run_python(code: str) -> str:
+    """Run code in a fresh interpreter, where nothing has been imported yet."""
+    completed = subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(main_module.__file__).parent,
+        capture_output=True, text=True, timeout=120,
+    )
+    assert completed.returncode == 0, completed.stderr
+    return completed.stdout.strip()
+
+
+def test_loading_window_needs_none_of_the_slow_imports():
+    # They take seconds on a PC with a virus scanner; the window comes before them.
+    assert _run_python(
+        "import main, sys; "
+        "slow = {'app.app_state', 'app.main_window', 'paramiko', 'yaml', 'openpyxl', 'pandas', 'netmiko'}; "
+        "print(sorted(slow & set(sys.modules)))"
+    ) == "[]"
+
+
+def test_libraries_of_the_first_inspection_are_not_loaded_at_startup():
+    assert _run_python(
+        "import main, sys; main._load_application(); "
+        "print(sorted({'pandas', 'netmiko', 'openpyxl'} & set(sys.modules)))"
+    ) == "[]"
+
+
+def test_a_missing_later_library_does_not_disturb_the_running_app(monkeypatch, caplog):
+    started = []
+
+    class RunNow:
+        def __init__(self, target, **options):
+            self.target, self.options = target, options
+
+        def start(self):
+            started.append(self.options["daemon"])
+            self.target()
+
+    monkeypatch.setattr(main_module.threading, "Thread", RunNow)
+    monkeypatch.setattr(main_module, "_LATER_LIBRARIES", ("json", "no_such_library_for_this_test"))
+    with caplog.at_level("WARNING", logger="netops_suite"):
+        main_module._load_later_libraries()
+    assert started == [True]
+    assert "no_such_library_for_this_test" in caplog.text
+
+
+def test_loading_steps_are_reported_while_the_app_is_imported(monkeypatch):
+    reports = []
+    monkeypatch.setattr(main_module, "AppState", None)
+    monkeypatch.setattr(main_module, "MainWindow", None)
+    main_module._load_application(reports.append)
+    assert len(reports) == len(main_module._APPLICATION_PARTS)
+    assert main_module.AppState is not None and main_module.MainWindow is not None

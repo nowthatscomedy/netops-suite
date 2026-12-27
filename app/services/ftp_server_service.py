@@ -5,6 +5,7 @@ import hashlib
 import logging
 import os
 import socket
+import sys
 import threading
 import time
 from dataclasses import replace
@@ -22,9 +23,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 try:
     from pyftpdlib.authorizers import DummyAuthorizer
+    from pyftpdlib.filesystems import AbstractedFS
     from pyftpdlib.handlers import FTPHandler, TLS_FTPHandler
     from pyftpdlib.servers import ThreadedFTPServer
 except ImportError:  # pragma: no cover - optional dependency guard
+    AbstractedFS = object  # type: ignore[assignment,misc]
     DummyAuthorizer = None  # type: ignore[assignment]
     FTPHandler = object  # type: ignore[assignment]
     TLS_FTPHandler = object  # type: ignore[assignment]
@@ -33,6 +36,7 @@ except ImportError:  # pragma: no cover - optional dependency guard
 from app.models.ftp_models import FtpServerRuntime
 from app.models.result_models import OperationResult
 from app.utils.file_utils import AppPaths, execution_environment_label, is_packaged_runtime
+from app.utils.transfer_helpers import UploadedFile, send_small_packets_at_once
 from app.utils.validators import (
     default_ftp_port,
     parse_positive_int,
@@ -44,14 +48,56 @@ from app.utils.validators import (
 )
 
 
+# What the system says when the other side of a connection is gone.
+_CUT_OFF_ERRORS = frozenset({errno.ECONNRESET, errno.ECONNABORTED, errno.EPIPE, errno.ENOTCONN})
+
+
 if paramiko is not None:
     class _RootedSFTPHandle(paramiko.SFTPHandle):
+        upload: UploadedFile | None = None
+        # The client did not ask for an empty file. It may go on where the
+        # file on the server ends, so the first write shows what it wants.
+        undecided = False
+        earlier: Path | None = None
+
         def stat(self):
+            if self.undecided and self.earlier is not None:
+                return paramiko.SFTPAttributes.from_stat(self.earlier.stat())
             if getattr(self, "readfile", None) is not None:
                 return paramiko.SFTPAttributes.from_stat(os.fstat(self.readfile.fileno()))
             if getattr(self, "writefile", None) is not None:
                 return paramiko.SFTPAttributes.from_stat(os.fstat(self.writefile.fileno()))
             return paramiko.SFTP_OP_UNSUPPORTED
+
+        def write(self, offset: int, data: bytes):
+            undecided, self.undecided = self.undecided, False
+            if undecided and offset > 0 and not self._go_on_from(offset):
+                self.upload.discard()
+                return paramiko.SFTP_FAILURE
+            return super().write(offset, data)
+
+        def _go_on_from(self, size: int) -> bool:
+            """Begin with the part that is there already; the rest follows it."""
+            try:
+                if self.earlier is None or self.earlier.stat().st_size < size:
+                    return False
+                with self.earlier.open("rb") as source:
+                    while size > 0 and (block := source.read(min(size, 1024 * 1024))):
+                        self.writefile.write(block)
+                        size -= len(block)
+            except OSError:
+                return False
+            return size == 0
+
+        def close(self):
+            if self.upload is None:
+                super().close()
+                return
+            if self.undecided and self.earlier is not None:
+                self.upload.discard()  # opened and closed again: nothing changes
+            self.upload.close()
+            if self.upload.problem is not None:
+                raise self.upload.problem  # the client is told that it failed
 
 
     class _RootedSFTPServer(paramiko.SFTPServerInterface):
@@ -61,6 +107,7 @@ if paramiko is not None:
             root_dir: str,
             read_only: bool,
             log_callback: Callable[[str], None] | None = None,
+            broken_off: set[Path] | None = None,
             *args,
             **kwargs,
         ):
@@ -68,6 +115,12 @@ if paramiko is not None:
             self.root_dir = Path(root_dir).resolve()
             self.read_only = read_only
             self.log_callback = log_callback
+            self.broken_off = broken_off if broken_off is not None else set()
+            self.ended = False
+
+        def session_ended(self) -> None:
+            # Files that are still open now were not sent to their end.
+            self.ended = True
 
         def _log(self, text: str) -> None:
             if self.log_callback is not None:
@@ -138,6 +191,8 @@ if paramiko is not None:
                 if flags & os.O_CREAT:
                     local_path.parent.mkdir(parents=True, exist_ok=True)
                 mode = self._flags_to_mode(flags)
+                if mode in {"wb", "w+b"}:
+                    return self._receive(local_path, flags, mode)
                 file_obj = open(local_path, mode)
             except OSError as exc:
                 return paramiko.SFTPServer.convert_errno(exc.errno)
@@ -150,6 +205,24 @@ if paramiko is not None:
                 handle.readfile = file_obj
             if any(token in mode for token in ("w", "a", "+")):
                 handle.writefile = file_obj
+            return handle
+
+        def _receive(self, local_path: Path, flags: int, mode: str) -> _RootedSFTPHandle:
+            def arrived() -> bool:
+                # After an upload that broke off, the file of that name is an
+                # older one, and nothing may be added to its end.
+                (self.broken_off.add if self.ended else self.broken_off.discard)(local_path)
+                return not self.ended
+
+            handle = _RootedSFTPHandle(flags)
+            handle.filename = str(local_path)
+            handle.upload = UploadedFile(local_path, arrived, self._log, "SFTP 업로드")
+            handle.writefile = handle.upload.handle
+            if "+" in mode:
+                handle.readfile = handle.upload.handle
+            handle.undecided = not flags & os.O_TRUNC
+            if handle.undecided and local_path.exists() and local_path not in self.broken_off:
+                handle.earlier = local_path
             return handle
 
         def remove(self, path: str):
@@ -248,6 +321,21 @@ else:  # pragma: no cover - import fallback
     class _SFTPAuthServer:
         def __init__(self, *args, **kwargs) -> None:
             pass
+
+
+class _EndsForGood:
+    """Closes a TLS connection that is gone, instead of saying goodbye for ever.
+
+    The library repeats the goodbye until it succeeds. After a reset it never
+    does, and on Windows that kept a processor busy until the server stopped.
+    """
+
+    def _do_ssl_shutdown(self) -> None:
+        super()._do_ssl_shutdown()
+        waiting = self._ssl_want_read or self._ssl_want_write
+        if self._ssl_closing and not self._closed and not waiting:
+            self._error = True
+            self.close()
 
 
 class FtpServerService:
@@ -450,10 +538,50 @@ class FtpServerService:
                     }
                 )
 
-        base_handler = TLS_FTPHandler if use_tls else FTPHandler
+        base_handler = type("ControlChannel", (_EndsForGood, TLS_FTPHandler), {}) if use_tls else FTPHandler
+        # Files whose last upload broke off. The file of that name is an older
+        # one, so a client that wants to go on would mix the two.
+        broken_off: set[str] = set()
+
+        class FtpUpload(UploadedFile):
+            def __init__(self, handler: LoggingHandler, path: str) -> None:
+                super().__init__(Path(path), self._has_arrived, emit_log)
+                self.handler = handler
+
+            def _has_arrived(self) -> bool:
+                channel = getattr(self.handler, "data_channel", None)
+                # The library takes a connection that was reset for the end of the file.
+                error = sys.exc_info()[1]
+                cut_off = isinstance(error, ConnectionError) or (
+                    error is not None and next(iter(error.args), None) in _CUT_OFF_ERRORS
+                )
+                arrived = channel is not None and channel.transfer_finished and not cut_off
+                (broken_off.discard if arrived else broken_off.add)(self.name)
+                return arrived
+
+            def close(self) -> None:
+                super().close()
+                if self.problem is not None and self.handler.data_channel is not None:
+                    # Otherwise the client would be told that all went well.
+                    reply = "451 The file could not be stored."
+                    self.handler.data_channel._resp = (reply, logging.getLogger("pyftpdlib").warning)
+
+        class UploadFolder(AbstractedFS):
+            def open(self, filename: str, mode: str):
+                if mode == "wb":
+                    return FtpUpload(self.cmd_channel, filename)
+                return super().open(filename, mode)
 
         class LoggingHandler(base_handler):
             banner = "NetOps Suite temporary FTP server ready."
+            abstracted_fs = UploadFolder
+
+            def ftp_STOR(self, file, mode="w"):
+                if file in broken_off and (mode != "w" or self._restart_position):
+                    self._restart_position = 0
+                    self.respond("550 The last upload broke off. Send the whole file again.")
+                    return None
+                return super().ftp_STOR(file, mode)
 
             def on_connect(self):
                 with counter_lock:
@@ -476,14 +604,18 @@ class FtpServerService:
             def on_file_sent(self, file):
                 emit_log(f"[다운로드 완료] {file}")
 
+            # A whole upload has written its line by now; these are additions to a file.
             def on_file_received(self, file):
-                emit_log(f"[업로드 완료] {file}")
+                if not isinstance(self.data_channel.file_obj, FtpUpload):
+                    emit_log(f"[업로드 완료] {file}")
 
             def on_incomplete_file_received(self, file):
-                emit_log(f"[업로드 중단] {file}")
+                if not isinstance(self.data_channel.file_obj, FtpUpload):
+                    emit_log(f"[업로드 중단] {file}")
 
         LoggingHandler.authorizer = authorizer
         if use_tls:
+            LoggingHandler.dtp_handler = type("DataChannel", (_EndsForGood, TLS_FTPHandler.dtp_handler), {})
             LoggingHandler.certfile = str(cert_file)
             LoggingHandler.keyfile = str(key_file)
             LoggingHandler.tls_control_required = True
@@ -537,6 +669,7 @@ class FtpServerService:
         session_counter = {"count": 0}
         counter_lock = threading.Lock()
         worker_threads: list[threading.Thread] = []
+        broken_off: set[Path] = set()
 
         def emit_log(text: str) -> None:
             self.logger.info(text)
@@ -553,6 +686,7 @@ class FtpServerService:
                 )
 
         def handle_client(client_socket: socket.socket, client_address: tuple[str, int]) -> None:
+            send_small_packets_at_once(client_socket)
             transport = paramiko.Transport(client_socket)
             transport.add_server_key(host_key)
             transport.set_subsystem_handler(
@@ -562,6 +696,7 @@ class FtpServerService:
                 root_dir=runtime.root_folder,
                 read_only=runtime.read_only,
                 log_callback=emit_log,
+                broken_off=broken_off,
             )
             server_interface = _SFTPAuthServer(runtime.username, password, emit_log)
 

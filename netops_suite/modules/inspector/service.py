@@ -18,6 +18,10 @@ from typing import Any, Literal
 
 import yaml
 
+from netops_suite.core.yaml_files import load_yaml
+
+from .backup_compare import BackupComparison, compare_run_backups
+
 
 InspectorMode = Literal["inspection", "backup", "inspection_backup", "custom_commands"]
 LOGGER = logging.getLogger("netops_suite.inspector")
@@ -95,6 +99,9 @@ class InspectorRunResult:
     # Devices actually contacted in this run; less than devices_total when
     # failed devices were rerun into an earlier result.
     devices_run: int | None = None
+    # Each device's backup against its previous one, by IP. Worked out here,
+    # in the worker thread: a hundred long configurations take a while.
+    backup_comparisons: dict[str, BackupComparison] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -385,7 +392,9 @@ class InspectorService:
         return ""
 
     def save_custom_rules_text(self, text: str) -> Path:
-        data = self._load_custom_rules_document(text)
+        return self._save_custom_rules(self._load_custom_rules_document(text))
+
+    def _save_custom_rules(self, data: dict[str, Any]) -> Path:
         normalized_text = yaml.safe_dump(
             data, sort_keys=False, allow_unicode=True
         )
@@ -447,9 +456,7 @@ class InspectorService:
         for key, value in incoming.items():
             if key not in _PROFILE_RULE_SECTIONS:
                 merged[key] = value
-        return self.save_custom_rules_text(
-            yaml.safe_dump(merged, sort_keys=False, allow_unicode=True)
-        )
+        return self._save_custom_rules(merged)
 
     def custom_profile_exists(
         self, vendor: str, os_name: str, model: str | None = None
@@ -516,13 +523,11 @@ class InspectorService:
         for key, value in incoming.items():
             if key != _MODEL_PROFILE_SECTION:
                 merged[key] = value
-        return self.save_custom_rules_text(
-            yaml.safe_dump(merged, sort_keys=False, allow_unicode=True)
-        )
+        return self._save_custom_rules(merged)
 
     @staticmethod
     def _load_custom_rules_document(text: str) -> dict[str, Any]:
-        data = yaml.safe_load(text) or {}
+        data = load_yaml(text) or {}
         if not isinstance(data, dict):
             raise ValueError("custom_rules YAML 최상위 구조는 object여야 합니다.")
         return data
@@ -924,6 +929,25 @@ class InspectorService:
                 if (vendor, os_name) not in pairs:
                     pairs.append((vendor, os_name))
         return pairs
+
+    def connection_problem(self, device: dict[str, Any]) -> Any | None:
+        """Why a device cannot be reached with its connection type, if so.
+
+        The answer has a ``reason``, a ``remedy`` and the ``other`` type that
+        works. A device type without a profile yet is not judged.
+        """
+        self._ensure_runtime_modules_current()
+        with self._runtime_import_path():
+            from core.connection_choice import find_connection_problem
+            from core.profile_resolver import resolve_device_profile
+            from vendors import INSPECTION_COMMANDS
+
+            profile = resolve_device_profile(
+                device.get("vendor", ""), device.get("os", ""), device.get("model", "")
+            )
+            if not profile.model_matched and profile.os_name not in INSPECTION_COMMANDS.get(profile.vendor, {}):
+                return None
+            return find_connection_problem(device, profile)
 
     def inventory_profile_warnings(
         self, devices: list[dict[str, Any]]
@@ -1381,8 +1405,16 @@ class InspectorService:
                     column_aliases=settings.column_aliases,
                 )
 
-            emit({"type": "done", "message": "장비 점검 작업이 완료되었습니다."})
             final_results = list(merged_results())
+            backup_comparisons: dict[str, BackupComparison] = {}
+            if request.mode in {"backup", "inspection_backup"}:
+                backup_comparisons = compare_run_backups(
+                    final_results,
+                    Path(inspector.backup_dir).resolve(),
+                    self.work_dir,
+                    warn=lambda message: emit({"type": "warning", "message": message}),
+                )
+            emit({"type": "done", "message": "장비 점검 작업이 완료되었습니다."})
             return InspectorRunResult(
                 mode=request.mode,
                 devices_total=len(final_results) if merging else len(devices),
@@ -1399,6 +1431,7 @@ class InspectorService:
                 results=final_results,
                 run_stamp=run_stamp,
                 devices_run=len(devices),
+                backup_comparisons=backup_comparisons,
             )
 
     @staticmethod
@@ -1517,7 +1550,7 @@ class InspectorService:
 
         for path in profile_paths:
             try:
-                data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                data = load_yaml(path.read_text(encoding="utf-8")) or {}
             except Exception:
                 continue
             if not isinstance(data, dict):

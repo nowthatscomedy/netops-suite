@@ -10,12 +10,13 @@ from netops_suite.modules.inspector.backup_compare import (
     BackupComparison,
     backup_diff_lines,
 )
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 
 _LINE_STYLES = {
-    "+": "background:#e9f7ec; color:#14532d;",
-    "-": "background:#fdecec; color:#7f1d1d;",
-    "@": "background:#eef3fc; color:#1e3a8a;",
+    "+": f"background:{tokens.OK_TINT}; color:{tokens.OK};",
+    "-": f"background:{tokens.ERROR_TINT}; color:{tokens.ERROR};",
+    "@": f"background:{tokens.SELECTED}; color:{tokens.ACCENT};",
 }
 
 
@@ -24,7 +25,7 @@ def diff_html(lines: list[str]) -> str:
     for line in lines:
         style = ""
         if line.startswith(("+++", "---")):
-            style = "color:#475569; font-weight:600;"
+            style = f"color:{tokens.MUTED}; font-weight:600;"
         elif line[:1] in _LINE_STYLES:
             style = _LINE_STYLES[line[:1]]
         rows.append(f'<span style="{style}">{escape(line) or "&nbsp;"}</span>')

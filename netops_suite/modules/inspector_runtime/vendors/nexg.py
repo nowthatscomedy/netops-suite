@@ -6,7 +6,6 @@ NexG 장비의 명령어, 파싱 규칙, 핸들러 클래스를 제공합니다.
 """
 
 from core import telnet_compat as telnetlib
-import time
 import logging
 from core.ssh_compat import CompatibleSSHClient
 from vendors.base import CustomDeviceHandler, register_handler, telnet_login
@@ -93,19 +92,19 @@ class VForceSSHHandler(CustomDeviceHandler):
             self.channel.settimeout(self.timeout)
             
             # 초기 응답 확인 (비밀번호 프롬프트 대기)
-            time.sleep(2)
+            self._pause(2)
             output = self._read_channel()
             self.log_output("초기 응답", output)
             
             # 비밀번호 프롬프트 확인 및 입력
             if "Password:" in output or "password:" in output:
                 self.logger.debug("비밀번호 프롬프트 확인됨")
-                self.channel.send(str(self.device['password']) + "\n")
-                time.sleep(2)
+                self._type(self.device['password'], secret=True)
+                self._pause(2)
             else:
                 self.logger.warning("비밀번호 프롬프트가 없습니다. 직접 비밀번호 전송 시도")
-                self.channel.send(str(self.device['password']) + "\n")
-                time.sleep(2)
+                self._type(self.device['password'], secret=True)
+                self._pause(2)
             
             # 로그인 성공 확인
             output = self._read_channel()
@@ -117,7 +116,7 @@ class VForceSSHHandler(CustomDeviceHandler):
                 return True
             else:
                 # 추가 출력 확인
-                time.sleep(2)
+                self._pause(2)
                 extra_output = self._read_channel()
                 self.log_output("추가 대기 후 응답", extra_output)
                 
@@ -141,16 +140,11 @@ class VForceSSHHandler(CustomDeviceHandler):
     
     def _read_channel(self):
         """채널에서 데이터를 읽어 문자열로 반환합니다."""
-        output = ""
         try:
-            if self.channel.recv_ready():
-                while self.channel.recv_ready():
-                    chunk = self.channel.recv(4096)
-                    output += chunk.decode('utf-8', 'ignore')
-                    time.sleep(0.1)
+            return self._answers.read()
         except Exception as e:
             self.logger.warning("채널 읽기 중 오류: %s", e)
-        return output
+        return self._answers.unread()
     
     def enable(self):
         """특권 모드 진입 - VForce는 enable 명령어가 필요할 수 있음"""
@@ -164,15 +158,15 @@ class VForceSSHHandler(CustomDeviceHandler):
                 
         # 현재 프롬프트 확인
         try:
-            self.channel.send("\n")
-            time.sleep(0.5)
+            self._type("")
+            self._pause(0.5)
             output = self._read_channel()
             
             # '>' 프롬프트이면 enable 모드로 전환 시도
             if ">" in output and "#" not in output:
                 self.logger.debug("일반 모드(>)에서 특권 모드(#)로 전환 시도")
-                self.channel.send("enable\n")
-                time.sleep(1)
+                self._type("enable")
+                self._pause(1)
                 
                 # enable 비밀번호 프롬프트 확인
                 output = self._read_channel()
@@ -183,8 +177,8 @@ class VForceSSHHandler(CustomDeviceHandler):
                     else:
                         enable_pwd = self.device['password']
                     
-                    self.channel.send(str(enable_pwd) + "\n")
-                    time.sleep(1)
+                    self._type(enable_pwd, secret=True)
+                    self._pause(1)
                     
                     # 프롬프트 확인
                     output = self._read_channel()
@@ -207,10 +201,10 @@ class VForceSSHHandler(CustomDeviceHandler):
             self._read_channel()
             
             # 명령어 전송
-            self.channel.send(command + "\n")
+            self._type(command)
             
-            # 명령어 실행 결과 대기
-            time.sleep(timeout)
+            # 명령어 실행 결과 대기 (답이 끝나면 바로 진행)
+            self._pause(timeout)
             
             # 출력 수집
             output = self._read_channel()
@@ -222,14 +216,15 @@ class VForceSSHHandler(CustomDeviceHandler):
             if '--More--' in output:
                 self.logger.debug("페이징 명령어 감지됨, 전체 출력 수집")
                 # 스페이스바를 전송하여 다음 페이지 요청
-                full_output = output
-                max_pages = 50  # 안전을 위한 최대 페이지 수 제한
+                full_output = page_output = output
+                max_pages = 200  # 안전을 위한 최대 페이지 수 제한
                 
                 for _ in range(max_pages):
-                    if '--More--' in full_output:
+                    # 방금 받은 페이지에 More 표시가 있을 때만 계속 넘김
+                    if '--More--' in page_output:
                         # 스페이스바 전송
-                        self.channel.send(" ")
-                        time.sleep(1)
+                        self._press(" ")
+                        self._pause(1)
                         page_output = self._read_channel()
                         full_output += page_output
                     else:
@@ -314,6 +309,7 @@ class VForceTelnetHandler(CustomDeviceHandler):
             self.tn, self.device.get('username', ''), self.device.get('password', ''), self.timeout
         )
         self.log_output("로그인 후 출력", output)
+        self._answers.note(output)
         
         return True
     
@@ -322,24 +318,21 @@ class VForceTelnetHandler(CustomDeviceHandler):
         self.logger.debug("VForce enable 모드 확인: %s", self.device['ip'])
         
         # 현재 프롬프트 확인
-        self.tn.write(b"\n")
-        time.sleep(1)
-        output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+        self._type("")
+        self._pause(1)
+        output = self._answers.read()
         
         # '>' 프롬프트이면 enable 모드로 전환 시도
         if ">" in output and "#" not in output:
             self.logger.debug("일반 모드(>)에서 특권 모드(#)로 전환 시도")
-            self.tn.write(b"enable\n")
-            time.sleep(1)
+            self._type("enable")
+            self._pause(1)
             
             # enable 비밀번호 입력 (있는 경우)
-            output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+            output = self._answers.read()
             if "Password:" in output:
-                if self.device.get('enable_password'):
-                    self.tn.write(self.device['enable_password'].encode('utf-8') + b"\n")
-                else:
-                    self.tn.write(self.device['password'].encode('utf-8') + b"\n")
-                time.sleep(2)
+                self._type(self.device.get('enable_password') or self.device['password'], secret=True)
+                self._pause(2)
         
         # 로그에 기록
         if self.session_log_file:
@@ -354,22 +347,24 @@ class VForceTelnetHandler(CustomDeviceHandler):
         
         self.log_output(f"명령어 실행: {command}", "")
         
-        self.tn.write(command.encode('utf-8') + b"\n")
-        time.sleep(timeout)  # 명령어 실행 결과 기다림
+        self._answers.read()  # 앞 명령에서 늦게 온 출력 비우기
+        self._type(command)
+        self._pause(timeout)  # 명령어 실행 결과 기다림
         
         # 출력 수집
-        output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+        output = self._answers.read()
         
         # 'More' 혹은 '--More--' 프롬프트 처리
-        full_output = output
-        max_pages = 50  # 안전을 위한 최대 페이지 수 제한
+        full_output = page_output = output
+        max_pages = 200  # 안전을 위한 최대 페이지 수 제한
         
         for _ in range(max_pages):
-            if '--More--' in full_output or ' --More-- ' in full_output:
+            # 방금 받은 페이지에 More 표시가 있을 때만 계속 넘김
+            if '--More--' in page_output:
                 # 스페이스바 전송하여 다음 페이지 요청
-                self.tn.write(b" ")
-                time.sleep(1)
-                page_output = self.tn.read_very_eager().decode('utf-8', errors='ignore')
+                self._press(" ")
+                self._pause(1)
+                page_output = self._answers.read()
                 full_output += page_output
             else:
                 break

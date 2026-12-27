@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 from dataclasses import asdict
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -57,25 +58,47 @@ class OuiService:
         self.source_metadata: dict[str, dict[str, Any]] = {}
         self.last_checked_at = ""
         self._loaded = False
+        self._load_lock = threading.Lock()
+        # The records by prefix, longest prefixes first; built from one list.
+        self._index: list[tuple[int, dict[str, OuiRecord]]] = []
+        self._indexed_records: list[OuiRecord] | None = None
+
+    @property
+    def loaded(self) -> bool:
+        """Whether the 8 MB cache file has been read (or there is none)."""
+        return self._loaded or not self.paths.oui_cache.exists()
 
     def ensure_loaded(self) -> None:
         if self._loaded:
             return
-        self._load_cache()
+        with self._load_lock:
+            if not self._loaded:
+                self._load_cache()
 
     def lookup(self, mac_address: str) -> OuiRecord | None:
         self.ensure_loaded()
         normalized = self.normalize_mac(mac_address)
         if not normalized:
             return None
+        for length, records in self._prefix_index():
+            match = records.get(normalized[:length])
+            if match is not None:
+                return match
+        return None
 
-        best_match: OuiRecord | None = None
-        for record in self.records:
-            prefix_length = record.prefix_bits // 4
-            if normalized.startswith(record.prefix[:prefix_length]):
-                if best_match is None or record.prefix_bits > best_match.prefix_bits:
-                    best_match = record
-        return best_match
+    def _prefix_index(self) -> list[tuple[int, dict[str, OuiRecord]]]:
+        """Look a prefix up directly instead of comparing 55,000 of them."""
+        records = self.records
+        if self._indexed_records is not records:
+            by_length: dict[int, dict[str, OuiRecord]] = {}
+            for record in records:
+                length = record.prefix_bits // 4
+                if len(record.prefix) >= length > 0:
+                    # Of two entries for one prefix the first counts, as before.
+                    by_length.setdefault(length, {}).setdefault(record.prefix[:length], record)
+            self._index = sorted(by_length.items(), reverse=True)
+            self._indexed_records = records
+        return self._index
 
     def lookup_vendor(self, mac_address: str) -> str:
         match = self.lookup(mac_address)
@@ -305,7 +328,13 @@ class OuiService:
         )
 
     def _load_cache(self) -> None:
-        self._loaded = True
+        try:
+            self._read_cache_file()
+        finally:
+            # Only now: another thread must not see a half-filled list.
+            self._loaded = True
+
+    def _read_cache_file(self) -> None:
         if not self.paths.oui_cache.exists():
             self.records = []
             self.updated_at = ""

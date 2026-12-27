@@ -166,12 +166,12 @@ def test_wireless_cards_reflow_between_four_and_two_columns(qapp):
 
 
 @pytest.mark.parametrize("percent,color,strength", [
-    (0, "#b71c1c", "약함"),
-    (39, "#b71c1c", "약함"),
-    (40, "#ef6c00", "주의"),
-    (69, "#ef6c00", "주의"),
-    (70, "#1b5e20", "좋음"),
-    (100, "#1b5e20", "좋음"),
+    (0, "#bb2f1c", "약함"),
+    (39, "#bb2f1c", "약함"),
+    (40, "#8f5200", "주의"),
+    (69, "#8f5200", "주의"),
+    (70, "#13743a", "좋음"),
+    (100, "#13743a", "좋음"),
 ])
 def test_current_signal_matches_ap_thresholds_and_explains_color(qapp, percent, color, strength):
     tab = WirelessTab(_state())
@@ -218,7 +218,7 @@ def test_current_signal_clears_stale_color_when_disconnected_or_percent_missing(
     default_color = signal.palette().color(QPalette.ColorRole.WindowText)
     tab._update_wireless_view(WirelessInfo(state="연결됨", signal_percent=85))
     _settle(qapp)
-    assert signal.palette().color(QPalette.ColorRole.WindowText).name() == "#1b5e20"
+    assert signal.palette().color(QPalette.ColorRole.WindowText).name() == "#13743a"
     tab._update_wireless_view(WirelessInfo(
         state=state, bssid="00:11:22:33:44:55", signal_percent=percent, rssi=rssi,
     ))
@@ -253,6 +253,7 @@ def _controlled_tab(info=None, access_points=None):
             state="연결됨", ssid="Office", bssid="00:11:22:33:44:55", signal_percent=80, channel="36",
         ),
         scan_nearby_access_points=lambda: list(access_points or []),
+        known_access_points=lambda: list(access_points or [])[:1],
     )
     state.wireless_service = service
     return WirelessTab(state), pool, service
@@ -337,3 +338,45 @@ def test_auto_scan_keeps_the_table_and_summary_until_results_arrive(qapp):
     pool.run_next()
     assert tab.nearby_summary_label.text() == summary
     tab.shutdown()
+
+
+def _networks(*names: str) -> list[NearbyAccessPoint]:
+    return [
+        NearbyAccessPoint(ssid=name, bssid=f"00:11:22:33:44:{index:02x}", signal_percent=70)
+        for index, name in enumerate(names)
+    ]
+
+
+def _shown_names(tab) -> list[str]:
+    return sorted(tab.nearby_table.item(row, 0).text() for row in range(tab.nearby_table.rowCount()))
+
+
+def test_known_networks_are_shown_while_the_first_scan_runs(qapp):
+    tab, pool, _service = _controlled_tab(access_points=_networks("Office", "Guest", "Lab"))
+    tab.start_initial_refresh()
+    info, scan, known = pool.pending
+
+    known.run()
+    assert _shown_names(tab) == ["Office"]
+    scan.run()
+    assert _shown_names(tab) == ["Guest", "Lab", "Office"]
+    info.run()
+
+
+def test_known_networks_never_replace_a_finished_scan_or_report_an_error(qapp, monkeypatch):
+    tab, pool, service = _controlled_tab(access_points=_networks("Office", "Guest"))
+    tab.start_initial_refresh()
+    _info, scan, known = pool.pending
+    scan.run()
+    known.run()
+    assert _shown_names(tab) == ["Guest", "Office"]
+
+    tab, pool, service = _controlled_tab()
+
+    def broken():
+        raise RuntimeError("no Wi-Fi adapter")
+
+    service.known_access_points = broken
+    tab.start_initial_refresh()
+    pool.pending[2].run()  # a message box would stop the test here
+    assert _shown_names(tab) == []

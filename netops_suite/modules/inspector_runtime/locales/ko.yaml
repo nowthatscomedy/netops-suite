@@ -41,17 +41,17 @@ file_handler:
     no_results: "저장할 결과가 없습니다."
 
 validator:
-  required_field_missing: "필수 필드 누락 또는 빈 값: '{field}' (IP: {ip})"
-  invalid_ip: "잘못된 IP 주소: {ip}"
-  invalid_connection_type: "잘못된 접속 방식: {connection_type} (IP: {ip})"
-  invalid_port: "잘못된 포트 번호: {port} (IP: {ip})"
-  duplicate_columns: "정규화 후 중복 컬럼이 존재합니다: {columns}"
-  unsupported_vendor: "지원하지 않는 벤더: {vendor} (IP: {ip})"
-  unsupported_os: "지원하지 않는 OS 모델: {os_model} (벤더: {vendor}, IP: {ip})"
-  empty_excel: "엑셀 파일이 비어 있습니다."
-  missing_columns: "필수 컬럼 누락: {columns}"
-  duplicate_ips: "중복된 IP 주소가 있습니다: {ips}"
-  device_info_errors: "장비 정보 오류:\n{errors}"
+  required_field_missing: "{field} 칸이 비어 있습니다. 값을 입력하세요. (IP: {ip})"
+  invalid_ip: "IP 주소 형식이 아닙니다: {ip}"
+  invalid_connection_type: "connection_type에는 ssh나 telnet을 적으세요. 지금 값: {connection_type} (IP: {ip})"
+  invalid_port: "port에는 1~65535 숫자를 적으세요. 지금 값: {port} (IP: {ip})"
+  duplicate_columns: "같은 뜻의 열이 두 번 있습니다. 하나만 남기세요: {columns}"
+  unsupported_vendor: "점검 프로파일이 없는 벤더입니다: {vendor} (IP: {ip})"
+  unsupported_os: "점검 프로파일이 없는 장비 종류입니다: {vendor} / {os_model} (IP: {ip})"
+  empty_excel: "장비 목록이 비어 있습니다. 한 행에 장비 한 대씩 적으세요."
+  missing_columns: "장비 목록에 필요한 열이 없습니다: {columns}"
+  duplicate_ips: "같은 IP가 두 번 이상 있습니다: {ips}"
+  device_info_errors: "장비 목록에서 고칠 곳이 있습니다.\n{errors}"
 
 main:
   modes:

@@ -29,6 +29,7 @@ SCHEMA_MAJOR = 1
 DEFAULT_MANIFEST = "docs/guide_manifest.json"
 GUIDE_ROOT = "docs/user"
 GENERATED_ROOT = "app/resources/guides"
+LABEL_SOURCES = ("app", "netops_suite", "installer")
 GUIDE_CAPTURE_CONFIG = "qa/offscreen/guide_scenarios.json"
 GUIDE_CAPTURE_MANIFEST = "docs/user/ko/assets/generated/capture-manifest.json"
 RISK_LEVELS = {"low", "medium", "high"}
@@ -721,6 +722,31 @@ def _validate_diff_impact(
     result.errors.extend(f"guide impact: {message}" for message in impact_errors)
 
 
+def _validate_named_labels(repo_root: Path, result: ValidationResult) -> None:
+    """A guide may only send the reader to buttons and menus that the program really shows."""
+
+    sources = [
+        path.read_text(encoding="utf-8", errors="replace")
+        for folder in LABEL_SOURCES
+        for path in sorted((repo_root / folder).rglob("*"))
+        if path.suffix in {".py", ".iss"}
+    ]
+    if not sources:
+        return
+    program = re.sub(r'"\s*\n\s*f?"', "", "\n".join(sources))  # texts that are split over two lines
+    guides = {path: path.read_text(encoding="utf-8") for path in sorted((repo_root / GUIDE_ROOT / "ko").glob("*.md"))}
+    headings = {_clean_heading(match) for text in guides.values() for match in re.findall(r"(?m)^#+ (.+)$", text)}
+    for path, text in guides.items():
+        for line in _strip_fenced_code(text).split("\n"):
+            for span in re.findall(r"`([^`]+)`", line):
+                for label in re.split(r"\s+>\s+|:\s+", span):  # `설정 > 저장 위치`, `프로토콜: SFTP`
+                    # Skip examples and texts with a value in them: `실패한 n대만 다시 실행`, `<IP>`, `이름,MAC`.
+                    if not re.search("[가-힣]", label) or re.search(r"[<>(),…·.'\d]|\bn|N개", label):
+                        continue
+                    if label not in program and label not in headings:
+                        result.error(f"{path.relative_to(repo_root).as_posix()}: the program shows no `{label}`")
+
+
 def validate_repository(
     repo_root: Path,
     *,
@@ -753,6 +779,7 @@ def validate_repository(
             assets_root=capture_manifest.parent,
         ):
             result.error(f"guide screenshot: {error}")
+        _validate_named_labels(repo_root, result)
     # Diff impact is useful even when structural errors exist; showing both in one
     # run prevents a slow fix/rerun cycle in pull requests.
     if base:
@@ -778,6 +805,8 @@ def _print_result(result: ValidationResult) -> None:
         print(f"WARNING: {warning}", file=sys.stderr)
     for error in result.errors:
         print(f"ERROR: {error}", file=sys.stderr)
+    if any(error.startswith("guide screenshot: capture") for error in result.errors):
+        print("-> Draw outdated pictures again: python scripts/run_offscreen_qa.py --refresh-guides", file=sys.stderr)
     if result.ok:
         print(f"Guide validation passed ({len(result.guides)} guides).")
     else:

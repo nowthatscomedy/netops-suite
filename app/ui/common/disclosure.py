@@ -1,7 +1,7 @@
 """Progressive disclosure shared by the task workspaces."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractButton, QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel,
     QLayout, QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QToolButton, QVBoxLayout, QWidget,
@@ -26,6 +26,7 @@ class CollapsibleSection(QWidget):
         self.toggle_button.setCheckable(True)
         self.toggle_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.toggle_button.setArrowType(Qt.ArrowType.RightArrow)
+        self.toggle_button.setIconSize(QSize(10, 10))
         self.toggle_button.setText(title)
         self.toggle_button.setAccessibleName(title)
         self.toggle_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -90,19 +91,23 @@ class CollapsibleSection(QWidget):
             value = self._value(widget)
             return empty_value if value == "" and empty_value is not None else value
         changed = sum(effective_value(widget, empty_value) != default for widget, default, empty_value in self._watched)
-        suffix = f" · 변경된 옵션 {changed}개" if changed else ""
+        suffix = f" (변경된 옵션 {changed}개)" if changed else ""
         self.toggle_button.setText(self._title + suffix)
         self.toggle_button.setAccessibleDescription(
             f"변경된 옵션 {changed}개. 펼쳐서 확인할 수 있습니다." if changed else "선택하면 세부 옵션을 표시합니다."
         )
 
 
-def make_page_header(title: str, description: str, *, help_button: bool = True) -> QWidget:
+def make_page_header(title: str, description: str = "", *, page: str = "", help_button: bool = True) -> QWidget:
     header = QWidget()
     header.setObjectName("pageHeader")
     row = QHBoxLayout(header)
     row.setContentsMargins(0, 0, 0, 4)
     row.setSpacing(10)
+    if page:
+        from app.ui.common.visuals import page_tile
+
+        row.addWidget(page_tile(page, 32), 0, Qt.AlignmentFlag.AlignVCenter)
     text = QVBoxLayout()
     text.setSpacing(4)
     heading = QLabel(title)
@@ -136,8 +141,7 @@ def _make_page_help_button(title: str) -> QPushButton:
     It uses the shared action-button factory so it has the same height as the
     page actions placed next to it (for example 프로파일 만들기·관리).
     """
-    from netops_suite.ui.actions import ActionKind, make_action_button
-    from netops_suite.ui.icons import icon
+    from netops_suite.ui.actions import ActionKind, button_icon, make_action_button
 
     button = make_action_button(
         "도움말",
@@ -145,7 +149,7 @@ def _make_page_help_button(title: str) -> QPushButton:
         tooltip="이 화면을 단계별로 설명하는 짧은 안내를 엽니다 (F1)",
         object_name="pageHelpButton",
     )
-    button.setIcon(icon("circle-question-mark", "#2457c5", 16))
+    button.setIcon(button_icon("circle-question-mark"))
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.setAccessibleName(f"{title} 도움말 열기")
     button.clicked.connect(lambda _checked=False: _open_context_help(button))

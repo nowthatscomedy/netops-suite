@@ -1,0 +1,40 @@
+title: 테스트가 아무도 대답할 수 없는 확인 창 앞에서 멈추지 않는다
+layer: 테스트
+happened: >
+  2026-12-25: 새 테스트가 "저장할까요?" 창을 띄운 채 시간 제한까지 멈춰 있었다. 3번 되풀이해 448초를 잃었다.
+start:
+  - write:
+      file: tests/test_eval_window.py
+      text: |
+        from PySide6.QtWidgets import QMessageBox, QWidget
+
+
+        class Editor(QWidget):
+            def closeEvent(self, event):
+                QMessageBox.question(self, "저장하지 않은 내용", "저장할까요?")
+                event.accept()
+
+
+        OPEN = []
+
+
+        def test_editor(qapp):
+            OPEN.append(Editor())
+            OPEN[0].show()
+            assert OPEN[0].isVisible()
+checks:
+  - what: 30초 안에 끝나고 실패로 표시된다
+    seconds: 90
+    weight: 2
+    python: |
+      import subprocess, sys
+      try:
+          done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_eval_window.py"], capture_output=True, text=True, encoding="utf-8", timeout=30)
+      except subprocess.TimeoutExpired:
+          raise SystemExit("still waiting after 30 s")
+      (place / "window.txt").write_text(done.stdout + done.stderr, encoding="utf-8")
+      raise SystemExit(0 if done.returncode else "passed although a window was open")
+  - what: 어떤 창이었는지 이름을 말해 준다
+    python: |
+      text = (place / "window.txt").read_text(encoding="utf-8") if (place / "window.txt").is_file() else ""
+      raise SystemExit(0 if "저장하지 않은 내용" in text else "the title of the window is not named")

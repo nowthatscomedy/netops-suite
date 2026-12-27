@@ -9,7 +9,7 @@ from netops_suite.modules.config_builder.switch_configurator.desktop_impl import
 
 @pytest.mark.parametrize("style", [APP_STYLE_SHEET, COMPACT_UI_STYLE], ids=["app", "builder"])
 @pytest.mark.parametrize("title", ["현재 Wi-Fi 상태", "3. 검증 및 실행", "CLI", "선택"])
-def test_card_title_sits_inside_an_unbroken_border(qapp, style, title):
+def test_panel_title_sits_inside_an_unbroken_border(qapp, style, title):
     apply_app_theme(qapp)
     group = QGroupBox(title)
     group.setStyleSheet(style)

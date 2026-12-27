@@ -17,10 +17,16 @@ from app.utils.parser import parse_port_list, parse_target_entries
 class ControlledThreadPool:
     """Queues Qt workers so a test can inspect the busy state before completion."""
 
+    # The start page lists recent files by itself; it is not a step a test takes.
+    HOUSEKEEPING = frozenset({"recent_result_files"})
+
     def __init__(self) -> None:
         self.pending: list[object] = []
 
     def start(self, worker) -> None:
+        if getattr(worker.fn, "__name__", "") in self.HOUSEKEEPING:
+            worker.run()
+            return
         self.pending.append(worker)
 
     def release_next(self) -> object:
@@ -319,6 +325,9 @@ class DeterministicArpScanService:
 
 
 class DeterministicWirelessService:
+    def stop_waiting(self) -> None:
+        pass
+
     def get_wireless_info(self) -> WirelessInfo:
         return WirelessInfo(
             interface_name="Wi-Fi QA",
@@ -334,6 +343,9 @@ class DeterministicWirelessService:
             receive_rate_mbps="1200",
             transmit_rate_mbps="1200",
         )
+
+    def known_access_points(self):
+        return self.scan_nearby_access_points()[:1]
 
     def scan_nearby_access_points(self, include_oui: bool = True):
         del include_oui

@@ -43,9 +43,11 @@ from app.utils.parser import summarize_channels
 from app.utils.threading_utils import FunctionWorker
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.numeric_inputs import NoWheelSpinBox
 from netops_suite.ui.selection_inputs import NoWheelComboBox
+from app.ui.common.visuals import SignalBarDelegate, SignalBars
 from app.ui.common.disclosure import CollapsibleSection, make_page_header
 
 class WirelessTab(QWidget):
@@ -85,6 +87,7 @@ class WirelessTab(QWidget):
         # Loads on first view, like an auto-refresh: no busy marker.
         self.refresh_wireless_info(quiet=True)
         self.refresh_nearby_access_points(quiet=True)
+        self._show_known_access_points()
         if self.auto_refresh_check.isChecked():
             self.timer.start(self.interval_spin.value() * 1000)
         if self.nearby_auto_refresh_check.isChecked():
@@ -94,7 +97,7 @@ class WirelessTab(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
-        layout.addWidget(make_page_header("Wi-Fi 상태 확인", "현재 연결 상태를 확인하거나 주변 AP를 스캔하세요."))
+        layout.addWidget(make_page_header("Wi-Fi 상태 확인", page="wireless"))
 
         self.wireless_scroll_area = QScrollArea()
         self.wireless_scroll_area.setObjectName("wirelessWorkspaceScroll")
@@ -193,16 +196,16 @@ class WirelessTab(QWidget):
 
         self.status_grid = QGridLayout()
         self.status_grid.setContentsMargins(0, 0, 0, 0)
-        self.status_grid.setHorizontalSpacing(8)
+        self.status_grid.setHorizontalSpacing(24)
         self.status_grid.setVerticalSpacing(8)
         for key in self.primary_keys:
             card = QFrame()
             card.setObjectName("wirelessStatusCard")
-            card.setMinimumHeight(80)
+            card.setMinimumHeight(44)
             card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(14, 12, 14, 12)
-            card_layout.setSpacing(6)
+            card_layout.setContentsMargins(0, 2, 0, 2)
+            card_layout.setSpacing(2)
             title_label = QLabel(titles[key])
             title_label.setObjectName("wirelessCardTitle")
             value_label = QLabel("-")
@@ -211,7 +214,17 @@ class WirelessTab(QWidget):
             value_label.setMinimumWidth(0)
             value_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             card_layout.addWidget(title_label)
-            card_layout.addWidget(value_label)
+            if key == "signal":
+                self.signal_bars = SignalBars()
+                self.signal_bars.set_percent(None)
+                value_row = QHBoxLayout()
+                value_row.setSpacing(10)
+                value_row.addWidget(self.signal_bars, 0, Qt.AlignmentFlag.AlignVCenter)
+                value_row.addWidget(value_label, 1)
+                card_layout.addLayout(value_row)
+            else:
+                card_layout.addWidget(value_label)
+            card_layout.addStretch(1)
             self.info_labels[key] = value_label
             self.status_cards[key] = card
         status_layout.addLayout(self.status_grid)
@@ -220,8 +233,8 @@ class WirelessTab(QWidget):
         self.status_details = QWidget()
         self.status_details.setObjectName("wirelessDetailPanel")
         self.status_detail_grid = QGridLayout(self.status_details)
-        self.status_detail_grid.setContentsMargins(14, 10, 14, 10)
-        self.status_detail_grid.setHorizontalSpacing(16)
+        self.status_detail_grid.setContentsMargins(0, 6, 0, 2)
+        self.status_detail_grid.setHorizontalSpacing(24)
         self.status_detail_grid.setVerticalSpacing(10)
         for key, title in self.info_fields:
             if key in self.primary_keys:
@@ -241,6 +254,7 @@ class WirelessTab(QWidget):
             value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             item_layout.addWidget(title_label)
             item_layout.addWidget(value_label)
+            item_layout.addStretch(1)
             self.info_labels[key] = value_label
             self.detail_items[key] = item
         status_layout.addWidget(self.status_details)
@@ -340,7 +354,7 @@ class WirelessTab(QWidget):
         self.nearby_summary_label.setWordWrap(True)
         self.nearby_summary_label.setMinimumWidth(0)
         self.nearby_summary_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.nearby_summary_label.setStyleSheet("color:#475467;")
+        self.nearby_summary_label.setStyleSheet(f"color:{tokens.MUTED};")
         nearby_layout.addWidget(self.nearby_summary_label)
 
         self.nearby_table = QTableWidget(0, 10)
@@ -357,13 +371,15 @@ class WirelessTab(QWidget):
         )
         self.nearby_table.verticalHeader().setVisible(False)
         self._configure_nearby_table_columns()
+        self.nearby_table.setItemDelegateForColumn(3, SignalBarDelegate(self.nearby_table))
         set_table_minimums(self.nearby_table, 280)
         self._build_nearby_column_menu()
         self.nearby_table.sortByColumn(3, Qt.SortOrder.DescendingOrder)
         self.nearby_empty_label = make_empty_state(
-            "주변 AP 스캔을 눌러 무선 네트워크를 확인하세요. Wi-Fi가 꺼져 있으면 결과가 없을 수 있습니다."
+            "주변 AP 스캔을 눌러 무선 네트워크를 확인하세요. Wi-Fi가 꺼져 있으면 결과가 없을 수 있습니다.", "radar"
         )
-        nearby_layout.addWidget(self.nearby_empty_label)
+        nearby_layout.addWidget(self.nearby_empty_label, 1)
+        self.nearby_table.hide()
         nearby_layout.addWidget(self.nearby_table, 1)
 
     def _status_column_count(self) -> int:
@@ -371,6 +387,13 @@ class WirelessTab(QWidget):
         if width >= 880:
             return 4
         return 2
+
+    @staticmethod
+    def _column_share(column: int, columns: int) -> int:
+        """Four across, the signal with its bars needs the most room."""
+        if column >= columns:
+            return 0
+        return 15 if columns == 4 and column == 2 else 10
 
     def _rebuild_status_grid(self) -> None:
         if not hasattr(self, "status_grid"):
@@ -387,14 +410,14 @@ class WirelessTab(QWidget):
             self.status_detail_grid.removeWidget(item)
 
         for column in range(4):
-            self.status_grid.setColumnStretch(column, 1 if column < columns else 0)
+            self.status_grid.setColumnStretch(column, self._column_share(column, columns))
         for index, key in enumerate(self.primary_keys):
             self.status_grid.addWidget(self.status_cards[key], index // columns, index % columns)
 
-        # Six details: three per row in a wide window, two in a narrow one.
-        detail_columns = 3 if columns == 4 else 2
-        for column in range(3):
-            self.status_detail_grid.setColumnStretch(column, 1 if column < detail_columns else 0)
+        # The same columns as the values above, so everything lines up.
+        detail_columns = columns
+        for column in range(4):
+            self.status_detail_grid.setColumnStretch(column, self._column_share(column, detail_columns))
         for index, key in enumerate(self.detail_items):
             self.status_detail_grid.addWidget(
                 self.detail_items[key], index // detail_columns, index % detail_columns
@@ -413,7 +436,7 @@ class WirelessTab(QWidget):
         stretch_columns = {0, 2, 7}
         fixed_widths = {
             1: 150,
-            3: 64,
+            3: 84,
             4: 96,
             5: 76,
             6: 58,
@@ -449,14 +472,15 @@ class WirelessTab(QWidget):
         if signal_percent is None:
             return "", ""
         if signal_percent >= 70:
-            return "#1b5e20", "좋음"
+            return tokens.OK, "좋음"
         if signal_percent >= 40:
-            return "#ef6c00", "주의"
-        return "#b71c1c", "약함"
+            return tokens.WARN, "주의"
+        return tokens.ERROR, "약함"
 
     def _update_signal_label(self, info: WirelessInfo) -> None:
         label = self.info_labels["signal"]
         connected = info.state.strip().lower() in {"connected", "연결됨"}
+        self.signal_bars.set_percent(info.signal_percent if connected else None)
         color, strength = self._signal_strength(info.signal_percent if connected else None)
         value = info.signal_text if connected else "-"
         description = "신호 정보 없음" if connected else "Wi-Fi 미연결 · 신호 정보 없음"
@@ -510,6 +534,19 @@ class WirelessTab(QWidget):
             on_error=self._handle_wireless_refresh_error,
         )
 
+    def _show_known_access_points(self) -> None:
+        """A scan takes more than two seconds; show what Windows knows until then."""
+
+        def show(access_points: list[NearbyAccessPoint]) -> None:
+            if access_points and self._nearby_refresh_running and not self.nearby_access_points:
+                self._update_nearby_access_points(access_points)
+
+        self._start_worker(
+            self.state.wireless_service.known_access_points,
+            on_result=show,
+            on_error=lambda _message: None,  # the scan reports the same problem
+        )
+
     def refresh_nearby_access_points_quietly(self) -> None:
         self.refresh_nearby_access_points(quiet=True)
 
@@ -518,7 +555,7 @@ class WirelessTab(QWidget):
         if not quiet and not self._nearby_manual_pending:
             self._nearby_manual_pending = True
             self.nearby_refresh_button.setEnabled(False)
-            self.nearby_summary_label.setStyleSheet("color:#475467;")
+            self.nearby_summary_label.setStyleSheet(f"color:{tokens.MUTED};")
             self.nearby_summary_label.setText("주변 AP를 스캔하는 중입니다...")
         if self._nearby_refresh_running:
             return
@@ -550,7 +587,7 @@ class WirelessTab(QWidget):
             return
         self._nearby_oui_refresh_running = True
         self.nearby_refresh_oui_button.setEnabled(False)
-        self.nearby_summary_label.setStyleSheet("color:#475467;")
+        self.nearby_summary_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.nearby_summary_label.setText("OUI 캐시를 업데이트하는 중...")
         self._start_worker(
             self.state.oui_service.refresh_cache,
@@ -582,7 +619,7 @@ class WirelessTab(QWidget):
 
     def _update_nearby_access_points(self, access_points: list[NearbyAccessPoint]) -> None:
         self.nearby_access_points = access_points
-        self.nearby_summary_label.setStyleSheet("color:#475467;")
+        self.nearby_summary_label.setStyleSheet(f"color:{tokens.MUTED};")
         self._apply_nearby_view()
 
     def _apply_nearby_view(self) -> None:
@@ -640,16 +677,12 @@ class WirelessTab(QWidget):
                     item.setData(Qt.ItemDataRole.AccessibleTextRole, signal_description)
                     if color:
                         item.setForeground(QColor(color))
-                if column in {1, 3, 4, 5, 6, 8, 9}:
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 if is_current_ap:
-                    item.setBackground(QColor("#e8f5e9"))
+                    item.setBackground(QColor(tokens.SELECTED))
                     item.setToolTip(f"현재 연결된 AP\n{item.toolTip()}")
                     font = item.font()
                     font.setBold(True)
                     item.setFont(font)
-                    if column != 3:
-                        item.setForeground(QColor("#1b5e20"))
                 self.nearby_table.setItem(row, column, item)
 
         self._restore_table_sort_state(self.nearby_table, sort_state)
@@ -661,6 +694,7 @@ class WirelessTab(QWidget):
                     break
         self.nearby_table.verticalScrollBar().setValue(previous_scroll)
         self.nearby_empty_label.setVisible(not filtered_access_points)
+        self.nearby_table.setVisible(bool(filtered_access_points))
         self._update_nearby_summary(filtered_access_points)
 
     def _build_nearby_column_menu(self) -> None:
@@ -907,7 +941,7 @@ class WirelessTab(QWidget):
         if result.success:
             self.refresh_nearby_access_points()
             return
-        self.nearby_summary_label.setStyleSheet("color:#b42318;")
+        self.nearby_summary_label.setStyleSheet(f"color:{tokens.ERROR};")
         self.nearby_summary_label.setText(result.message)
 
     def _finish_nearby_oui_refresh_operation(self) -> None:
@@ -924,14 +958,14 @@ class WirelessTab(QWidget):
 
     def _handle_nearby_refresh_error(self, message: str) -> None:
         detail = str(message).strip() or "주변 AP 조회에 실패했습니다."
-        self.nearby_summary_label.setStyleSheet("color:#b42318;")
+        self.nearby_summary_label.setStyleSheet(f"color:{tokens.ERROR};")
         self.nearby_summary_label.setText(
             f"주변 AP 조회 실패: {detail} · 스캔을 눌러 다시 시도해 주세요."
         )
 
     def _handle_nearby_oui_refresh_error(self, message: str) -> None:
         detail = str(message).strip() or "OUI 캐시 업데이트에 실패했습니다."
-        self.nearby_summary_label.setStyleSheet("color:#b42318;")
+        self.nearby_summary_label.setStyleSheet(f"color:{tokens.ERROR};")
         self.nearby_summary_label.setText(
             f"OUI 캐시 업데이트 실패: {detail} · 다시 시도해 주세요."
         )
@@ -943,15 +977,15 @@ class WirelessTab(QWidget):
 
         previous = self.previous_info
         if previous.state != current.state:
-            self._append_change_log(f"상태 변경: {previous.state or '-'} -> {current.state or '-'}", QColor("#b71c1c"))
+            self._append_change_log(f"상태 변경: {previous.state or '-'} -> {current.state or '-'}", QColor(tokens.ERROR))
         if previous.ssid != current.ssid:
-            self._append_change_log(f"SSID 변경: {previous.ssid or '-'} -> {current.ssid or '-'}", QColor("#ef6c00"))
+            self._append_change_log(f"SSID 변경: {previous.ssid or '-'} -> {current.ssid or '-'}", QColor(tokens.WARN))
         if previous.bssid != current.bssid:
-            self._append_change_log(f"BSSID 변경: {previous.bssid or '-'} -> {current.bssid or '-'}", QColor("#ef6c00"))
+            self._append_change_log(f"BSSID 변경: {previous.bssid or '-'} -> {current.bssid or '-'}", QColor(tokens.WARN))
         if previous.channel != current.channel:
-            self._append_change_log(f"채널 변경: {previous.channel or '-'} -> {current.channel or '-'}", QColor("#ef6c00"))
+            self._append_change_log(f"채널 변경: {previous.channel or '-'} -> {current.channel or '-'}", QColor(tokens.WARN))
         if previous.signal_percent is not None and current.signal_percent is not None and previous.signal_percent - current.signal_percent >= 15:
-            self._append_change_log(f"신호 저하: {previous.signal_percent}% -> {current.signal_percent}%", QColor("#b71c1c"))
+            self._append_change_log(f"신호 저하: {previous.signal_percent}% -> {current.signal_percent}%", QColor(tokens.ERROR))
 
     def _append_change_log(self, message: str, color: QColor | None = None) -> None:
         timestamp = datetime.now().strftime("%H:%M:%S")

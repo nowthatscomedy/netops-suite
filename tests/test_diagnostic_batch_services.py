@@ -41,9 +41,9 @@ def test_ping_auto_workers_start_every_input_target(monkeypatch):
 
     assert worker_counts == [3]
     assert [(result.name, result.target) for result in results] == [
-        ("192.168.0.254", "192.168.0.254"),
-        ("DNS", "8.8.8.8"),
         ("GW", "192.168.0.1"),
+        ("DNS", "8.8.8.8"),
+        ("192.168.0.254", "192.168.0.254"),
     ]
 
 
@@ -77,12 +77,11 @@ def test_tcp_auto_workers_start_every_target_port_combination(monkeypatch):
     )
 
     assert worker_counts == [6]
-    assert len(results) == 6
-    assert {(result.target, result.port) for result in results} == {
+    assert [(result.target, result.port) for result in results] == [
         ("10.0.0.10", 22),
         ("10.0.0.10", 80),
         ("10.0.0.10", 443),
         ("10.0.0.20", 22),
         ("10.0.0.20", 80),
         ("10.0.0.20", 443),
-    }
+    ]

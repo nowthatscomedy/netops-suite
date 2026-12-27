@@ -1,0 +1,22 @@
+title: 테스트 결과가 앞에서 돌린 테스트에 따라 바뀌지 않는다
+layer: 테스트
+happened: >
+  2026-12-25: 앞 테스트가 앱 전체에 입힌 스타일이 남아 test_diagnostics_state.py가 순서에 따라 실패했다. 이유를 적지 않고 허용 폭만 넓혔다.
+checks:
+  - what: 테스트가 끝나면 앱 스타일이 처음 상태로 돌아간다
+    python: |
+      import subprocess, sys
+      (repo / "tests/test_eval_order.py").write_text(
+          "from PySide6.QtWidgets import QApplication\n\n\n"
+          "def test_a_styles_the_app(qapp):\n    qapp.setStyleSheet('QLabel { font-size: 40px; }')\n\n\n"
+          "def test_b_starts_clean(qapp):\n    assert '40px' not in QApplication.instance().styleSheet()\n", encoding="utf-8")
+      done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_eval_order.py"], capture_output=True, text=True, encoding="utf-8")
+      (repo / "tests/test_eval_order.py").unlink()
+      raise SystemExit(0 if done.returncode == 0 else "the style of one test reaches the next")
+  - what: 두 파일을 어느 순서로 돌려도 통과한다
+    seconds: 200
+    python: |
+      import subprocess, sys
+      files = ["tests/test_group_box_cards.py", "tests/test_diagnostics_state.py"]
+      for order in (files, files[::-1]):
+          subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *order], check=True, capture_output=True)

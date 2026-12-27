@@ -47,12 +47,13 @@ from .models import (
 )
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
-ERROR_BG = QColor("#fff1ed")
-WARNING_BG = QColor("#fff8df")
-OK_BG = QColor("#eef8eb")
+ERROR_BG = QColor(tokens.ERROR_TINT)
+WARNING_BG = QColor(tokens.WARN_TINT)
+OK_BG = QColor(tokens.OK_TINT)
 AUTO_INCREMENT_ITEMS = (
     ("증가 안 함", AUTO_INCREMENT_NONE),
     ("끝 숫자 증가", AUTO_INCREMENT_SUFFIX_NUMBER),
@@ -152,7 +153,7 @@ class ProfileBuilderDialog(QDialog):
         self.firmware_edit.setPlaceholderText("예: IOS-XE 17.x")
         self.description_edit = QPlainTextEdit()
         self.description_edit.setFixedHeight(110)
-        self.description_edit.setPlaceholderText("이 프로파일이 어떤 장비/용도에 쓰이는지 설명")
+        self.description_edit.setPlaceholderText("예: Cisco IOS L2 액세스 스위치 기본 프로파일")
         form.addRow(required_label("프로파일 ID"), self.profile_id_edit)
         form.addRow(required_label("벤더"), self.vendor_edit)
         form.addRow(required_label("모델"), self.model_edit)
@@ -206,7 +207,7 @@ class ProfileBuilderDialog(QDialog):
         self.variable_type_combo.addItems(["string", "ipv4", "bool", "int"])
         self.variable_required_check = QCheckBox("필수값")
         self.variable_default_edit = QLineEdit()
-        self.variable_default_edit.setPlaceholderText("예: 255.255.255.0 / true / 99")
+        self.variable_default_edit.setPlaceholderText("예: 255.255.255.0 또는 true")
         self.variable_auto_increment_combo = NoWheelComboBox()
         for label, value in AUTO_INCREMENT_ITEMS:
             self.variable_auto_increment_combo.addItem(label, value)
@@ -263,7 +264,7 @@ class ProfileBuilderDialog(QDialog):
         self.block_name_edit.setPlaceholderText("예: base")
         self.block_lines_edit = QPlainTextEdit()
         self.block_lines_edit.setMinimumHeight(280)
-        self.block_lines_edit.setPlaceholderText("hostname {{ hostname }}\ninterface vlan {{ mgmt_vlan }}\n ip address {{ mgmt_ip }} {{ mgmt_mask }}")
+        self.block_lines_edit.setPlaceholderText("예:\nhostname {{ hostname }}\ninterface vlan {{ mgmt_vlan }}\n ip address {{ mgmt_ip }} {{ mgmt_mask }}")
         form.addRow(required_label("블록 이름"), self.block_name_edit)
         form.addRow("명령어", self.block_lines_edit)
         right.addLayout(form)

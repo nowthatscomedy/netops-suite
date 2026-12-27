@@ -8,6 +8,7 @@ from typing import Any
 
 import pandas as pd
 
+from core.connection_choice import ConnectionProblem, find_connection_problem
 from core.custom_exceptions import ValidationError
 from core.i18n import t
 from core.jump_host import resolve_jump_columns
@@ -123,6 +124,28 @@ def validate_device_info(device: dict[str, Any]) -> tuple[bool, str]:
     return True, ""
 
 
+def _unreachable_devices(devices: list[dict[str, Any]]) -> list[str]:
+    """One line for each device type whose connection type cannot work.
+
+    Without this the run tries every such device and only then says so.
+    """
+    known: dict[tuple[str, ...], ConnectionProblem | None] = {}
+    ips: dict[ConnectionProblem, list[str]] = {}
+    for device in devices:
+        parts = [device.get("vendor"), device.get("os"), device.get("model", "")]
+        key = tuple(map(normalize_profile_part, [*parts, device.get("connection_type"), device.get("jump_host")]))
+        if key not in known:
+            known[key] = find_connection_problem(device, resolve_device_profile(*parts))
+        problem = known[key]
+        if problem is not None:
+            ips.setdefault(problem, []).append(str(device.get("ip", "")).strip())
+    lines = []
+    for problem, found in ips.items():
+        more = f" 외 {len(found) - 5}대" if len(found) > 5 else ""
+        lines.append(f"{problem.reason} (장비 {len(found)}대: {', '.join(found[:5])}{more}) {problem.remedy}")
+    return lines
+
+
 def _credential_text(value: Any) -> str:
     if value is None:
         return ""
@@ -157,6 +180,12 @@ def validate_dataframe(
         if column in normalized_df.columns:
             normalized_df[column] = normalized_df[column].map(_credential_text)
 
+    for column in ("vendor", "os", "connection_type"):
+        if column in normalized_df.columns:
+            normalized_df[column] = normalized_df[column].map(
+                lambda value: value.strip() if isinstance(value, str) else value
+            )
+
     missing_columns = [col for col in REQUIRED_INPUT_COLUMNS if col not in normalized_df.columns]
     if missing_columns:
         raise ValidationError(
@@ -175,10 +204,15 @@ def validate_dataframe(
         all_errors.extend(resolve_jump_columns(records))
         normalized_df = pd.DataFrame(records, index=normalized_df.index)
 
-    for _, device in normalized_df.iterrows():
-        is_valid, error_message = validate_device_info(device.to_dict())
-        if not is_valid:
+    valid_devices: list[dict[str, Any]] = []
+    for _, row in normalized_df.iterrows():
+        device = row.to_dict()
+        is_valid, error_message = validate_device_info(device)
+        if is_valid:
+            valid_devices.append(device)
+        else:
             all_errors.append(error_message)
+    all_errors.extend(_unreachable_devices(valid_devices))
 
     if all_errors:
         raise ValidationError(

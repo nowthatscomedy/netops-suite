@@ -39,6 +39,8 @@ from app.ui.common import (
 from app.ui.dialogs.ftp_profile_dialog import FtpProfileDialog
 from app.ui.common.disclosure import CollapsibleSection
 from app.ui.common.required import check_required, mark_missing, required_label
+from app.ui.common.tables import cells_changed_together, write_table_row
+from app.ui.common.theme import measure_when_styled
 from app.utils.file_utils import open_in_explorer
 from app.utils.log_format import timestamp_lines
 from app.utils.validators import (
@@ -48,6 +50,7 @@ from app.utils.validators import (
 )
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
@@ -268,6 +271,9 @@ class FtpDiagnosticsMixin:
         )
 
     def _sync_file_transfer_page_minimum_size(self) -> None:
+        measure_when_styled(self._fit_file_transfer_page)
+
+    def _fit_file_transfer_page(self) -> None:
         current_page = self.file_transfer_page_stack.currentWidget()
         if current_page is None:
             return
@@ -300,9 +306,13 @@ class FtpDiagnosticsMixin:
             widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
     def _set_transfer_button_min_width(self, *buttons: QPushButton, width: int = 64) -> None:
+        def fit() -> None:
+            for button in buttons:
+                button.setMinimumWidth(max(width, button.minimumSizeHint().width()))
+
         for button in buttons:
-            button.setMinimumWidth(max(width, button.minimumSizeHint().width()))
             button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        measure_when_styled(fit)
 
     def _fold_transfer_options(self, form, layout, key: str, fields: list) -> None:
         section = CollapsibleSection("연결 옵션")
@@ -394,7 +404,7 @@ class FtpDiagnosticsMixin:
         label = getattr(self, f"{protocol}_client_status_label")
         label.setText(message)
         label.setWordWrap(True)
-        label.setStyleSheet("color:#b42318;")
+        label.setStyleSheet(f"color:{tokens.ERROR};")
         if field is not None:
             mark_missing(field)
             field.setFocus()
@@ -470,7 +480,7 @@ class FtpDiagnosticsMixin:
         self.ftp_client_host_edit = QLineEdit()
         self.ftp_client_host_edit.setPlaceholderText("예: 192.168.0.10 또는 ftp.example.com")
         self.ftp_client_port_edit = QLineEdit()
-        self.ftp_client_port_edit.setPlaceholderText("21")
+        self.ftp_client_port_edit.setPlaceholderText("예: 21")
         self.ftp_client_username_edit = QLineEdit()
         self.ftp_client_username_edit.setPlaceholderText("예: operator")
         self.ftp_client_password_edit = QLineEdit()
@@ -479,11 +489,11 @@ class FtpDiagnosticsMixin:
         self.ftp_client_passive_check = make_visible_checkbox("패시브 모드")
         self.ftp_client_passive_check.setChecked(True)
         self.ftp_client_timeout_edit = QLineEdit()
-        self.ftp_client_timeout_edit.setPlaceholderText("15")
+        self.ftp_client_timeout_edit.setPlaceholderText("예: 15")
         self.ftp_client_remote_path_edit = QLineEdit()
-        self.ftp_client_remote_path_edit.setPlaceholderText("/")
+        self.ftp_client_remote_path_edit.setPlaceholderText("예: / 또는 /upload")
         self.ftp_client_local_folder_edit = QLineEdit()
-        self.ftp_client_local_folder_edit.setPlaceholderText("예: C:\\Temp")
+        self.ftp_client_local_folder_edit.setPlaceholderText("예: C:\\Temp (다운로드 위치)")
         self.ftp_client_local_browse_button = make_action_button("찾기", ActionKind.BROWSE, tooltip="로컬 폴더를 선택합니다.")
         self._set_transfer_field_min_width(
             self.ftp_profile_combo,
@@ -589,7 +599,7 @@ class FtpDiagnosticsMixin:
         self.ftp_remote_group = QGroupBox("원격 목록")
         remote_layout = QVBoxLayout(self.ftp_remote_group)
         self.ftp_remote_status_label = QLabel("연결 후 원격 목록이 여기에 표시됩니다.")
-        self.ftp_remote_status_label.setStyleSheet("color:#667085;")
+        self.ftp_remote_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         remote_layout.addWidget(self.ftp_remote_status_label)
         self.ftp_remote_table = QTableWidget(0, 6)
         self.ftp_remote_table.setHorizontalHeaderLabels(
@@ -692,9 +702,9 @@ class FtpDiagnosticsMixin:
         self.ftp_server_bind_host_edit.setPlaceholderText("예: 0.0.0.0")
         self.ftp_server_bind_warning_label = QLabel("0.0.0.0 = 모든 네트워크 인터페이스에 공개")
         self.ftp_server_bind_warning_label.setWordWrap(True)
-        self.ftp_server_bind_warning_label.setStyleSheet("color:#475467;")
+        self.ftp_server_bind_warning_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.ftp_server_port_edit = QLineEdit()
-        self.ftp_server_port_edit.setPlaceholderText("2121")
+        self.ftp_server_port_edit.setPlaceholderText("예: 2121")
         self.ftp_server_root_edit = QLineEdit()
         self.ftp_server_root_edit.setPlaceholderText("예: C:\\Transfer")
         self.ftp_server_root_browse_button = make_action_button("찾기", ActionKind.BROWSE, tooltip="공유 루트 폴더를 선택합니다.")
@@ -878,12 +888,12 @@ class FtpDiagnosticsMixin:
         self.ftp_client_passive_check.setEnabled(passive_enabled)
         if not passive_enabled:
             self.ftp_client_passive_check.setChecked(False)
-        self.ftp_client_port_edit.setPlaceholderText(str(default_ftp_port(protocol)))
+        self.ftp_client_port_edit.setPlaceholderText(f"예: {default_ftp_port(protocol)}")
         self._refresh_ftp_client_support_notice()
 
     def _sync_ftp_server_protocol_state(self) -> None:
         protocol = str(self.ftp_server_protocol_combo.currentData() or "ftp")
-        self.ftp_server_port_edit.setPlaceholderText(str(default_ftp_port(protocol, server_mode=True)))
+        self.ftp_server_port_edit.setPlaceholderText(f"예: {default_ftp_port(protocol, server_mode=True)}")
         sftp_mode = protocol == "sftp"
         self.ftp_server_anonymous_check.setEnabled(not sftp_mode)
         if sftp_mode:
@@ -915,7 +925,7 @@ class FtpDiagnosticsMixin:
             label.hide()
             return
         label.setText(support.message)
-        label.setStyleSheet("color:#475467;")
+        label.setStyleSheet(f"color:{tokens.MUTED};")
         label.show()
 
     def _show_ftp_support_warning(self, title: str, support: OperationResult) -> None:
@@ -1044,7 +1054,7 @@ class FtpDiagnosticsMixin:
             for column, value in enumerate(values):
                 item = make_table_item(value)
                 if column == 1 and entry.is_dir:
-                    item.setForeground(QColor("#1565c0"))
+                    item.setForeground(QColor(tokens.ACCENT))
                 self.ftp_remote_table.setItem(row, column, item)
 
     def _selected_ftp_remote_entries(self) -> list[FtpRemoteEntry]:
@@ -1108,7 +1118,7 @@ class FtpDiagnosticsMixin:
             source=", ".join(entry.remote_path for entry in entries[:3]) + (" ..." if len(entries) > 3 else ""),
             target=local_folder,
             file_count=len(entries),
-            overwrite_note="로컬 폴더에 같은 이름이 있으면 클라이언트 동작에 따라 덮어쓸 수 있습니다.",
+            overwrite_note="로컬 폴더에 같은 이름이 있으면, 다 받은 뒤에 새 파일로 바꿉니다. 중간에 끊기면 기존 파일이 그대로 남습니다.",
         ):
             return
         self.ftp_client_cancel_event = self._new_ftp_cancel_event()
@@ -1252,27 +1262,20 @@ class FtpDiagnosticsMixin:
             self.ftp_transfer_table.insertRow(row)
             self._ftp_transfer_row_map[key] = row
 
-        values = [
-            result.timestamp,
-            result.action,
-            result.source_path,
-            result.target_path,
-            result.size_text,
-            result.progress_text,
-            result.duration_text,
-            result.status,
-            result.error,
+        color = {"완료": tokens.OK, "중지": tokens.WARN, "오류": tokens.ERROR}.get(result.status)
+        cells = [
+            (result.timestamp, None, None),
+            (result.action, None, None),
+            (result.source_path, None, None),
+            (result.target_path, None, None),
+            (result.size_text, None, None),
+            (result.progress_text, None, None),
+            (result.duration_text, None, None),
+            (result.status, None, color),
+            (result.error, None, None),
         ]
-        for column, value in enumerate(values):
-            item = make_table_item(value)
-            if column == 7:
-                if result.status == "완료":
-                    item.setForeground(QColor("#1b5e20"))
-                elif result.status == "중지":
-                    item.setForeground(QColor("#ef6c00"))
-                elif result.status == "오류":
-                    item.setForeground(QColor("#b71c1c"))
-            self.ftp_transfer_table.setItem(row, column, item)
+        with cells_changed_together(self.ftp_transfer_table):
+            write_table_row(self.ftp_transfer_table, row, cells)
         self._update_ftp_client_activity_visibility()
 
     def _export_ftp_transfer_results(self) -> None:
@@ -1431,6 +1434,8 @@ class FtpDiagnosticsMixin:
 
     def _set_ftp_client_busy(self, busy: bool) -> None:
         self._ftp_client_busy = busy
+        if not busy and self._ftp_session_id and not self.state.ftp_client_service.is_connected(self._ftp_session_id):
+            self._finish_ftp_disconnect(OperationResult(False, "서버와 연결이 끊겼습니다. 다시 연결하세요."))
         self._set_ftp_client_connected(self._ftp_client_connected)
         self.ftp_profile_combo.setEnabled(not busy)
         self.ftp_profile_add_button.setEnabled(not busy)

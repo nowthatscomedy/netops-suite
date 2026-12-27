@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from app.ui.tabs.diagnostics_tab import DiagnosticsTab
 from app.ui.tabs.transfer_tab import TransferTab
+from netops_suite.ui import tokens
 from test_diagnostics_state import build_fake_state
 
 
@@ -269,7 +270,7 @@ def test_subnet_invalid_input_focuses_field(qapp, tmp_path, ip, prefix, field_na
     tab.subnet_calc_prefix_edit.setText(prefix)
     tab.calculate_subnet_from_tools_inputs()
     assert qapp.focusWidget() is getattr(tab, f"subnet_calc_{field_name}_edit")
-    assert "#b42318" in tab.subnet_calc_status_label.styleSheet()
+    assert tokens.ERROR in tab.subnet_calc_status_label.styleSheet()
     assert tab.subnet_calc_detail_table.rowCount() == 0
 
 

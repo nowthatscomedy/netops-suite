@@ -5,12 +5,13 @@ import json
 import shutil
 import zipfile
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 import re
 from uuid import uuid4
 
-from PySide6.QtCore import QAbstractTableModel, QByteArray, QModelIndex, QObject, QPoint, QRect, QItemSelectionModel, QSortFilterProxyModel, Qt, QTimer, Signal
+from PySide6.QtCore import QAbstractTableModel, QByteArray, QEvent, QModelIndex, QObject, QPoint, QRect, QItemSelectionModel, QSize, QSortFilterProxyModel, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QCloseEvent, QFont, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -39,6 +40,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStatusBar,
     QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
@@ -48,10 +50,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.ui.common.theme import polish_workspace
 from app.ui.common import make_dialog_intro, polish_dialog
 from app.ui.common.disclosure import CollapsibleSection
 from app.utils.file_utils import build_app_paths, save_json
-from netops_suite.ui.actions import ActionKind, make_action_button, polish_dialog_button_box
+from netops_suite.ui import tokens
+from netops_suite.ui.actions import BUTTON_ICON_SIZE, ActionKind, button_icon, make_action_button, polish_dialog_button_box
 from netops_suite.ui.icons import icon
 from netops_suite.ui.numeric_inputs import NoWheelSpinBox
 from netops_suite.ui.selection_inputs import NoWheelComboBox
@@ -120,11 +124,8 @@ def normalize_user_save_path(
     return Path(f"{path}{normalized_default}")
 
 
-def _status_badge_style(accent: str = "#98a2b3", *, padding: str = "3px 6px") -> str:
-    return (
-        f"padding: {padding}; border: 1px solid #d0d5dd; border-left: 3px solid {accent}; "
-        "border-radius: 4px; background: #ffffff; color: #344054;"
-    )
+def _status_badge_style(color: str = tokens.MUTED, *, padding: str = "2px 0") -> str:
+    return f"padding: {padding}; border: 0; background: transparent; color: {color};"
 
 
 def _app_state_read_paths() -> list[Path]:
@@ -147,177 +148,136 @@ INTERNAL_ROW_UID = "__row_uid__"
 ROW_STATE_PENDING = "pending"
 ROW_STATE_COPIED = "copied"
 ROW_STATE_DONE = "done"
-TABLE_STYLE = """
+# What a cell shows, and whether the profile of its row uses the column.
+ShownCell = tuple[str, bool]
+TABLE_STYLE = tokens.fill("""
 QTableView {
-    background: #ffffff;
-    alternate-background-color: #f8fafc;
-    border: 1px solid #d9e2ec;
-    border-radius: 5px;
-    gridline-color: #e4e7ec;
-    selection-background-color: #dbeafe;
-    selection-color: #182230;
+    background: @surface@;
+    alternate-background-color: @surface@;
+    border: 1px solid @line@;
+    gridline-color: @line@;
+    selection-background-color: @selected@;
+    selection-color: @text@;
 }
 QTableView::item { padding: 4px 6px; }
-QTableView::item:hover { background: #f3f4f6; color: #182230; }
-QTableView::item:selected { background: #dbeafe; color: #182230; }
+QTableView::item:hover { background: @subtle@; color: @text@; }
+QTableView::item:selected { background: @selected@; color: @text@; }
 QHeaderView::section {
-    background: #eef2f6;
-    color: #344054;
-    padding: 6px 8px;
+    background: @subtle@;
+    color: @muted@;
+    padding: 5px 8px;
     border: 0;
-    border-bottom: 1px solid #d9e2ec;
-    border-right: 1px solid #d9e2ec;
-    font-weight: 600;
+    border-bottom: 1px solid @line@;
+    font-weight: 400;
 }
-"""
+""")
 
-EMBEDDED_TABLE_STYLE = """
+EMBEDDED_TABLE_STYLE = tokens.fill("""
 QTableView {
-    background: #ffffff;
-    alternate-background-color: #f8fafc;
+    background: @surface@;
+    alternate-background-color: @surface@;
     border: 0;
-    gridline-color: #e4e7ec;
-    selection-background-color: #dbeafe;
-    selection-color: #182230;
+    gridline-color: @line@;
+    selection-background-color: @selected@;
+    selection-color: @text@;
 }
 QTableView::item { padding: 4px 6px; }
-QTableView::item:hover { background: #f3f4f6; color: #182230; }
-QTableView::item:selected { background: #dbeafe; color: #182230; }
+QTableView::item:hover { background: @subtle@; color: @text@; }
+QTableView::item:selected { background: @selected@; color: @text@; }
 QHeaderView::section {
-    background: #eef2f6;
-    color: #344054;
-    padding: 6px 8px;
+    background: @subtle@;
+    color: @muted@;
+    padding: 5px 8px;
     border: 0;
-    border-bottom: 1px solid #d9e2ec;
-    border-right: 1px solid #d9e2ec;
-    font-weight: 600;
+    border-bottom: 1px solid @line@;
+    font-weight: 400;
 }
-"""
+""")
 
-COMPACT_UI_STYLE = """
+COMPACT_UI_STYLE = tokens.fill("""
 QLabel#configBuilderStepLabel {
-    color: #15243c;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 600;
 }
 QWidget#configBuilderFullEditorCentral,
 QWidget#configBuilderEmbeddedCentral,
-QWidget#configBuilderAdvancedPanel {
-    background: #f3f6fb;
+QWidget#configBuilderAdvancedPanel,
+QWidget#configBuilderRightPanel {
+    background: transparent;
+    border: 0;
 }
+QWidget#configBuilderAdvancedContent,
 QWidget#configBuilderCompactCommandBar,
 QWidget#configBuilderLeftPanel {
-    background: #ffffff;
-    border: 1px solid #dce4f0;
-    border-radius: 10px;
-}
-QWidget#configBuilderRightPanel {
-    background: #f3f6fb;
+    background: @surface@;
+    border: 1px solid @line@;
+    border-radius: @panel_radius@;
 }
 QGroupBox {
+    font-size: 14px;
     font-weight: 600;
     margin-top: 0;
-    padding: 30px 8px 8px 8px;
-    background: #ffffff;
-    border: 1px solid #dce4f0;
-    border-radius: 10px;
+    padding: 38px 0 6px 0;
+    background: @surface@;
+    border: 1px solid @line@;
+    border-radius: @panel_radius@;
 }
 QGroupBox::title {
     subcontrol-origin: padding;
     subcontrol-position: top left;
     left: 12px;
-    top: 9px;
+    top: 12px;
     padding: 0;
-    color: #22324c;
     background: transparent;
 }
 QGroupBox[compactCard="true"] {
     margin-top: 0;
-    padding: 8px;
-}
-QPushButton {
-    font-size: 12px;
-    padding: 4px 9px;
-    min-height: 24px;
-}
-QComboBox, QLineEdit {
-    font-size: 12px;
-    min-height: 24px;
-    padding: 4px 7px;
+    padding: 4px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
 }
 QLabel {
-    font-size: 13px;
-    color: #22324c;
     background: transparent;
     border: 0;
-}
-QStatusBar {
-    font-size: 11px;
-}
-QTabWidget::tab-bar {
-    left: 2px;
-}
-QTabWidget::pane {
-    border: 0;
-    background: transparent;
-    margin-top: 2px;
 }
 QTabBar::tab {
-    background: transparent;
-    color: #475467;
-    border: 0;
-    border-bottom: 2px solid transparent;
     padding: 5px 8px;
-    min-width: 32px;
-    margin-right: 3px;
+    min-width: 28px;
 }
-QTabBar::tab:selected {
-    background: transparent;
-    color: #2563eb;
-    border-bottom-color: #2563eb;
+QTabWidget#configBuilderDetailTabs::pane {
+    background: @surface@;
+    border: 1px solid @line@;
 }
 QLabel#GuideTitle {
     font-size: 14px;
-    font-weight: 700;
-    color: #182230;
+    font-weight: 600;
 }
-QLabel#GuideMeta {
-    color: #667085;
+QLabel#GuideMeta, QLabel#GuideBody, QLabel#GuideHint {
+    color: @muted@;
     padding: 0;
-}
-QLabel#GuideBody {
-    color: #475467;
-    padding: 0;
-}
-QLabel#GuideHint {
-    background: transparent;
-    color: #475467;
-    border: 0;
-    border-left: 3px solid #bfdbfe;
-    padding: 4px 0 4px 9px;
 }
 QLabel#SelectionName {
-    font-weight: 700;
-    color: #182230;
+    font-weight: 600;
 }
 QFrame#DeviceTableShell {
-    background: #ffffff;
-    border: 1px solid #d9e2ec;
-    border-radius: 5px;
+    background: @surface@;
+    border: 1px solid @line@;
 }
 QFrame#PinnedDivider {
-    background: #e5e7eb;
+    background: @hover@;
     min-width: 8px;
     max-width: 8px;
-    border-left: 1px solid #d0d5dd;
-    border-right: 1px solid #d0d5dd;
+    border-left: 1px solid @control_line@;
+    border-right: 1px solid @control_line@;
 }
-"""
+""")
 
-ERROR_BG = QColor("#fff1ed")
-WARNING_BG = QColor("#fff8e4")
-DEFAULT_BG = QColor("#eef8eb")
-COPIED_BG = QColor("#eef6ff")
-DONE_BG = QColor("#e8f7ec")
+ERROR_BG = QColor(tokens.ERROR_TINT)
+WARNING_BG = QColor(tokens.WARN_TINT)
+DEFAULT_BG = QColor(tokens.OK_TINT)
+COPIED_BG = QColor(tokens.SELECTED)
+DONE_BG = QColor(tokens.OK_TINT)
 
 AUTO_INCREMENT_LABELS = {
     AUTO_INCREMENT_NONE: "없음",
@@ -470,8 +430,8 @@ class AutoScrollHeaderView(QHeaderView):
     def paintSection(self, painter: QPainter, rect, logicalIndex: int) -> None:  # type: ignore[override]
         if logicalIndex in self._highlighted_sections:
             painter.save()
-            painter.fillRect(rect, QColor("#475467"))
-            painter.setPen(QColor("#ffffff"))
+            painter.fillRect(rect, QColor(tokens.SELECTED))
+            painter.setPen(QColor(tokens.TEXT))
             text = str(self.model().headerData(logicalIndex, self.orientation(), Qt.DisplayRole) or "")
             sort_arrow = ""
             if self.isSortIndicatorShown() and self.sortIndicatorSection() == logicalIndex:
@@ -480,8 +440,8 @@ class AutoScrollHeaderView(QHeaderView):
             if sort_arrow:
                 text_rect = rect.adjusted(8, 0, -22, 0)
                 painter.drawText(rect.adjusted(rect.width() - 18, 0, -6, 0), Qt.AlignVCenter | Qt.AlignRight, sort_arrow)
-            painter.drawText(text_rect, Qt.AlignCenter, text)
-            painter.setPen(QColor("#d0d5dd"))
+            painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter, text)
+            painter.setPen(QColor(tokens.CONTROL_LINE))
             painter.drawLine(rect.bottomLeft(), rect.bottomRight())
             painter.drawLine(rect.topRight(), rect.bottomRight())
             painter.restore()
@@ -534,6 +494,13 @@ class RowHandleHeaderView(QHeaderView):
 
 
 class SpreadsheetTableView(QTableView):
+    """Device table with copy, paste and fill.
+
+    Qt measures every cell again after each change to fit the rows and columns.
+    Text is not wrapped here, so the size of a cell depends only on what it
+    shows: each different text is measured once and remembered.
+    """
+
     copyRequested = Signal()
     pasteRequested = Signal()
     cutRequested = Signal()
@@ -545,7 +512,65 @@ class SpreadsheetTableView(QTableView):
         self._fill_drag_active = False
         self._fill_target_index = QModelIndex()
         self._fill_handle_size = 8
+        self._cell_sizes: dict[ShownCell, QSize] = {}
+        self._row_heights: dict[tuple, int] = {}
         self.setMouseTracking(True)
+
+    def changeEvent(self, event) -> None:  # type: ignore[override]
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._cell_sizes.clear()
+            self._row_heights.clear()
+        super().changeEvent(event)
+
+    def sizeHintForRow(self, row: int) -> int:  # type: ignore[override]
+        device_model = self._measured_model()
+        if device_model is None:
+            return super().sizeHintForRow(row)
+        source_row = self.model().mapToSource(self.model().index(row, 0)).row()
+        if source_row < 0:
+            return super().sizeHintForRow(row)
+        header = self.horizontalHeader()
+        hidden = tuple(header.isSectionHidden(column) for column in range(header.count()))
+        # Each change in the table asks for every row again. A row that still
+        # has the same text has the same height.
+        key = (device_model.row_key(source_row), hidden)
+        height = self._row_heights.get(key)
+        if height is None:
+            height = 0
+            for column, shown in enumerate(device_model.shown_cells(source_row)):
+                if not hidden[column]:
+                    height = max(height, self._cell_size(row, column, shown).height())
+            if len(self._row_heights) >= 5000:  # every edit of a row adds one
+                self._row_heights.clear()
+            self._row_heights[key] = height
+        return height + 1 if self.showGrid() else height
+
+    def sizeHintForColumn(self, column: int) -> int:  # type: ignore[override]
+        device_model = self._measured_model()
+        if device_model is None:
+            return super().sizeHintForColumn(column)
+        proxy = self.model()
+        width = 0
+        for row in range(proxy.rowCount()):
+            shown = device_model.shown_cell(proxy.mapToSource(proxy.index(row, column)).row(), column)
+            width = max(width, self._cell_size(row, column, shown).width())
+        return width + 1 if self.showGrid() else width
+
+    def _measured_model(self) -> DeviceTableModel | None:
+        model = self.model()
+        if self.wordWrap() or not isinstance(model, QSortFilterProxyModel):
+            return None
+        source = model.sourceModel()
+        return source if isinstance(source, DeviceTableModel) else None
+
+    def _cell_size(self, row: int, column: int, shown: ShownCell) -> QSize:
+        size = self._cell_sizes.get(shown)
+        if size is None:
+            index = self.model().index(row, column)
+            option = QStyleOptionViewItem()
+            self.initViewItemOption(option)
+            size = self._cell_sizes[shown] = self.itemDelegateForIndex(index).sizeHint(option, index)
+        return size
 
     def keyPressEvent(self, event) -> None:  # type: ignore[override]
         if event.matches(QKeySequence.Copy):
@@ -617,35 +642,32 @@ class SpreadsheetTableView(QTableView):
         handle_rect = self._fill_handle_rect()
         if selection_rect.isValid() and not selection_rect.isNull():
             painter.save()
-            painter.setPen(QPen(QColor("#475467"), 1, Qt.DashLine if self._fill_drag_active else Qt.SolidLine))
+            painter.setPen(QPen(QColor(tokens.MUTED), 1, Qt.DashLine if self._fill_drag_active else Qt.SolidLine))
             painter.drawRect(selection_rect.adjusted(0, 0, -1, -1))
             if handle_rect.isValid() and not handle_rect.isNull():
-                painter.fillRect(handle_rect, QColor("#475467"))
-                painter.setPen(QColor("#ffffff"))
+                painter.fillRect(handle_rect, QColor(tokens.MUTED))
+                painter.setPen(QColor(tokens.SURFACE))
                 painter.drawRect(handle_rect.adjusted(0, 0, -1, -1))
             if self._fill_drag_active and self._fill_target_index.isValid():
                 preview_rect = selection_rect.united(self.visualRect(self._fill_target_index))
-                painter.setPen(QPen(QColor("#f59e0b"), 1, Qt.DashLine))
+                painter.setPen(QPen(QColor(tokens.WARN), 1, Qt.DashLine))
                 painter.drawRect(preview_rect.adjusted(0, 0, -1, -1))
             painter.restore()
 
     def _selection_visual_rect(self) -> QRect:
         selection_model = self.selectionModel()
+        corners: list[QModelIndex] = []
+        if selection_model is not None:
+            for block in selection_model.selection():
+                for column in range(block.left(), block.right() + 1):
+                    corners.append(self.model().index(block.top(), column))
+                    corners.append(self.model().index(block.bottom(), column))
         rect = QRect()
-        has_rect = False
-        indexes = selection_model.selectedIndexes() if selection_model is not None else []
-        if not indexes:
-            current = self.currentIndex()
-            indexes = [current] if current.isValid() else []
-        for index in indexes:
-            if not index.isValid():
-                continue
+        for index in corners or [self.currentIndex()]:
             visual_rect = self.visualRect(index)
-            if not visual_rect.isValid() or visual_rect.isNull() or visual_rect.isEmpty():
-                continue
-            rect = visual_rect if not has_rect else rect.united(visual_rect)
-            has_rect = True
-        return rect if has_rect else QRect()
+            if not visual_rect.isEmpty():
+                rect = rect.united(visual_rect)
+        return rect
 
     def _fill_handle_rect(self) -> QRect:
         rect = self._selection_visual_rect()
@@ -689,6 +711,7 @@ class IncrementCopyDialog(QDialog):
         return self.copy_count_spin.value()
 
 
+@lru_cache(maxsize=1024)
 def is_secret_header(header_name: str) -> bool:
     normalized = str(header_name).strip().casefold()
     return any(keyword in normalized for keyword in SECRET_HEADER_KEYWORDS)
@@ -924,6 +947,20 @@ def build_profile_reference_rows(profile: Profile, row_values: dict[str, Any]) -
     return rows
 
 
+# data() is asked for every cell many times over. Short names such as
+# Qt.DisplayRole are looked up again at each use, which takes longer than the
+# rest of the answer, so the roles are kept as plain numbers.
+DISPLAY_ROLE = int(Qt.ItemDataRole.DisplayRole)
+EDIT_ROLE = int(Qt.ItemDataRole.EditRole)
+TOOLTIP_ROLE = int(Qt.ItemDataRole.ToolTipRole)
+FOREGROUND_ROLE = int(Qt.ItemDataRole.ForegroundRole)
+FONT_ROLE = int(Qt.ItemDataRole.FontRole)
+BACKGROUND_ROLE = int(Qt.ItemDataRole.BackgroundRole)
+ANSWERED_ROLES = frozenset({DISPLAY_ROLE, EDIT_ROLE, TOOLTIP_ROLE, FOREGROUND_ROLE, FONT_ROLE, BACKGROUND_ROLE})
+READ_ONLY_CELL = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+EDITABLE_CELL = READ_ONLY_CELL | Qt.ItemFlag.ItemIsEditable
+
+
 class DeviceTableModel(QAbstractTableModel):
     aboutToChange = Signal()
     tableChanged = Signal()
@@ -940,6 +977,14 @@ class DeviceTableModel(QAbstractTableModel):
         self._headers: list[str] = []
         self._rows: list[dict[str, str]] = []
         self._issues_by_row: dict[int, list[ValidationIssue]] = {}
+        self._indexed_profiles: dict[str, Profile] | None = None
+        self._profiles_loaded = 0
+        self._profile_by_id: dict[str, Profile] = {}
+        self._profile_columns: frozenset[str] = frozenset()
+        self._unused_text = QBrush(QColor(tokens.MUTED))
+        self._unused_background = QColor(tokens.SUBTLE)
+        self._unused_font = QFont()
+        self._unused_font.setItalic(True)
 
     @property
     def headers(self) -> list[str]:
@@ -986,41 +1031,51 @@ class DeviceTableModel(QAbstractTableModel):
         return 0 if parent.isValid() else len(self._headers)
 
     def data(self, index: QModelIndex, role: int = Qt.DisplayRole) -> Any:
-        if not index.isValid():
+        if role not in ANSWERED_ROLES or not index.isValid():
             return None
-        row = self._rows[index.row()]
+        row_index = index.row()
+        if role == DISPLAY_ROLE:
+            return self.shown_cell(row_index, index.column())[0]
         header = self._headers[index.column()]
-        value = row.get(header, "")
-        is_applicable = self._is_header_applicable(index.row(), header)
-        if role == Qt.DisplayRole:
-            normalized_value = str(value).strip()
-            if not is_applicable and normalized_value.casefold() in {"", "-", "n/a", "na"}:
-                return "해당 없음"
-            return mask_secret_value(value) if is_secret_header(header) else value
-        if role == Qt.EditRole:
-            return value
-        if role == Qt.ToolTipRole and not is_applicable:
-            return "현재 프로파일에서는 사용하지 않는 컬럼입니다."
-        if role == Qt.ForegroundRole and not is_applicable:
-            return QBrush(QColor("#7c838c"))
-        if role == Qt.FontRole and not is_applicable:
-            font = QFont()
-            font.setItalic(True)
-            return font
-        if role == Qt.BackgroundRole:
-            issues = self._issues_by_row.get(index.row(), [])
+        if role == EDIT_ROLE:
+            return self._rows[row_index].get(header, "")
+        is_applicable = self._is_header_applicable(row_index, header)
+        if role == BACKGROUND_ROLE:
+            issues = self._issues_by_row.get(row_index, [])
             if any(issue.level == "error" for issue in issues):
                 return ERROR_BG
             if any(issue.level == "warning" for issue in issues):
                 return WARNING_BG
             if not is_applicable:
-                return QColor("#f1f3f5")
-            row_state = str(self._row_state_provider(index.row()) or "").strip()
+                return self._unused_background
+            row_state = str(self._row_state_provider(row_index) or "").strip()
             if row_state == ROW_STATE_DONE:
                 return DONE_BG
             if row_state == ROW_STATE_COPIED:
                 return COPIED_BG
-        return None
+            return None
+        if is_applicable:
+            return None
+        if role == TOOLTIP_ROLE:
+            return "현재 프로파일에서는 사용하지 않는 컬럼입니다."
+        return self._unused_text if role == FOREGROUND_ROLE else self._unused_font
+
+    def shown_cell(self, row_index: int, column: int) -> ShownCell:
+        header = self._headers[column]
+        value = self._rows[row_index].get(header, "")
+        is_applicable = self._is_header_applicable(row_index, header)
+        if not is_applicable and str(value).strip().casefold() in {"", "-", "n/a", "na"}:
+            return "해당 없음", False
+        return mask_secret_value(value) if is_secret_header(header) else value, is_applicable
+
+    def row_key(self, row_index: int) -> tuple:
+        """All that decides what a row shows."""
+        self._index_profiles()
+        row = self._rows[row_index]
+        return (self._profiles_loaded, tuple((header, row.get(header, "")) for header in self._headers))
+
+    def shown_cells(self, row_index: int) -> list[ShownCell]:
+        return [self.shown_cell(row_index, column) for column in range(len(self._headers))]
 
     def setData(self, index: QModelIndex, value: Any, role: int = Qt.EditRole) -> bool:
         if role != Qt.EditRole or not index.isValid():
@@ -1035,16 +1090,14 @@ class DeviceTableModel(QAbstractTableModel):
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlags:
         if not index.isValid():
-            return Qt.ItemIsEnabled
-        flags = Qt.ItemIsSelectable | Qt.ItemIsEnabled
-        if self._is_header_applicable(index.row(), self._headers[index.column()]):
-            flags |= Qt.ItemIsEditable
-        return flags
+            return Qt.ItemFlag.ItemIsEnabled
+        is_applicable = self._is_header_applicable(index.row(), self._headers[index.column()])
+        return EDITABLE_CELL if is_applicable else READ_ONLY_CELL
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.DisplayRole) -> Any:
-        if role != Qt.DisplayRole:
+        if role != DISPLAY_ROLE:
             return None
-        return self._headers[section] if orientation == Qt.Horizontal else str(section + 1)
+        return self._headers[section] if orientation == Qt.Orientation.Horizontal else str(section + 1)
 
     def ensure_headers(self, headers: list[str]) -> None:
         normalized = [header for header in headers if header]
@@ -1173,18 +1226,29 @@ class DeviceTableModel(QAbstractTableModel):
     def _is_header_applicable(self, row_index: int, header: str) -> bool:
         if header in {"", "profile_id"}:
             return True
-        profiles = self._profile_provider() or {}
-        if not profiles:
-            return True
-        variable_headers = {name for profile in profiles.values() for name in profile.variables}
-        if header not in variable_headers:
+        self._index_profiles()
+        if header not in self._profile_columns:
             return True
         if not (0 <= row_index < len(self._rows)):
             return True
-        profile = _find_profile(profiles, self._rows[row_index].get("profile_id", ""))
-        if profile is None:
-            return True
-        return header in profile.variables
+        profile = self._profile_by_id.get(_normalize_profile_id(self._rows[row_index].get("profile_id", "")))
+        return profile is None or header in profile.variables
+
+    def _index_profiles(self) -> None:
+        """Look the profiles over once; loading them again gives a new dictionary."""
+        profiles = self._profile_provider()
+        if profiles is self._indexed_profiles:
+            return
+        self._indexed_profiles = profiles
+        self._profiles_loaded += 1
+        self._profile_by_id = {}
+        for key, profile in (profiles or {}).items():
+            self._profile_by_id.setdefault(_normalize_profile_id(key), profile)
+            self._profile_by_id.setdefault(_normalize_profile_id(profile.id), profile)
+        self._profile_by_id.pop("", None)
+        self._profile_columns = frozenset(
+            name for profile in (profiles or {}).values() for name in profile.variables
+        )
 
 
 class DeviceCellDelegate(QStyledItemDelegate):
@@ -1201,8 +1265,7 @@ class DeviceCellDelegate(QStyledItemDelegate):
             editor.setEditable(False)
             editor.setMaxVisibleItems(12)
             editor.setStyleSheet(
-                "QComboBox { padding: 2px 6px; background: #ffffff; }"
-                "QComboBox QAbstractItemView { selection-background-color: #e5e7eb; selection-color: #182230; }"
+                tokens.fill("QComboBox { padding: 2px 6px; background: @surface@; } QComboBox QAbstractItemView { selection-background-color: @selected@; selection-color: @text@; }")
             )
             return editor
         variable = self._variable_spec_for_index(index)
@@ -1212,8 +1275,7 @@ class DeviceCellDelegate(QStyledItemDelegate):
             editor.setEditable(False)
             editor.setMaxVisibleItems(3)
             editor.setStyleSheet(
-                "QComboBox { padding: 2px 6px; background: #ffffff; }"
-                "QComboBox QAbstractItemView { selection-background-color: #e5e7eb; selection-color: #182230; }"
+                tokens.fill("QComboBox { padding: 2px 6px; background: @surface@; } QComboBox QAbstractItemView { selection-background-color: @selected@; selection-color: @text@; }")
             )
             return editor
         if is_secret_header(header):
@@ -1296,9 +1358,8 @@ class DeviceFilterProxyModel(QSortFilterProxyModel):
             return True
         headers = model.headers
         if self._filter_field == "전체":
-            for column, header in enumerate(headers):
-                value = str(model.data(model.index(source_row, column), Qt.DisplayRole) or "").casefold()
-                if self._filter_text in value or self._filter_text in header.casefold():
+            for header, (shown, _is_used) in zip(headers, model.shown_cells(source_row)):
+                if self._filter_text in str(shown or "").casefold() or self._filter_text in header.casefold():
                     return True
             row_state = str(self._row_state_provider(source_row) or "").casefold()
             return self._filter_text in row_state
@@ -1307,9 +1368,8 @@ class DeviceFilterProxyModel(QSortFilterProxyModel):
             return self._filter_text in row_state
         if self._filter_field not in headers:
             return True
-        column = headers.index(self._filter_field)
-        value = str(model.data(model.index(source_row, column), Qt.DisplayRole) or "").casefold()
-        return self._filter_text in value
+        shown, _is_used = model.shown_cell(source_row, headers.index(self._filter_field))
+        return self._filter_text in str(shown or "").casefold()
 
 
 class SwitchConfigBuilderWidget(QWidget):
@@ -1385,6 +1445,7 @@ class SwitchConfigBuilderWidget(QWidget):
         self.auto_save_timer.setSingleShot(True)
         self.auto_save_timer.timeout.connect(self.auto_save_current_file)
 
+        self._columns_to_resize: set[int] | None = None
         self.resize_timer = QTimer(self)
         self.resize_timer.setInterval(0)
         self.resize_timer.setSingleShot(True)
@@ -1393,7 +1454,7 @@ class SwitchConfigBuilderWidget(QWidget):
         self.table_model = DeviceTableModel(lambda: self.profiles, self._row_state_for_model, self)
         self.table_model.aboutToChange.connect(self._capture_history_snapshot)
         self.table_model.tableChanged.connect(self.on_table_changed)
-        self.table_model.dataChanged.connect(self.schedule_auto_resize)
+        self.table_model.dataChanged.connect(self._resize_for_changed_text)
         self.table_model.modelReset.connect(self.schedule_auto_resize)
         self.table_model.rowsInserted.connect(self.schedule_auto_resize)
         self.table_model.rowsRemoved.connect(self.schedule_auto_resize)
@@ -1468,12 +1529,12 @@ class SwitchConfigBuilderWidget(QWidget):
         central = QWidget(self)
         central.setObjectName("configBuilderEmbeddedCentral")
         main = QVBoxLayout(central)
-        main.setContentsMargins(8, 6, 8, 6)
-        main.setSpacing(6)
+        main.setContentsMargins(0, 8, 0, 0)
+        main.setSpacing(10)
 
         self.summary_label = QLabel("장비 변수 파일을 열거나 샘플로 시작하면 CLI를 바로 확인할 수 있습니다.", self)
         self.summary_label.setWordWrap(True)
-        self.summary_label.setStyleSheet("color:#334155;")
+        self.summary_label.setStyleSheet(f"color:{tokens.TEXT};")
         self.summary_label.hide()
         main.addWidget(self._build_embedded_command_bar())
         main.addWidget(self._build_embedded_summary_chips())
@@ -1514,7 +1575,7 @@ class SwitchConfigBuilderWidget(QWidget):
         bar = QWidget()
         bar.setObjectName("configBuilderCompactCommandBar")
         layout = QVBoxLayout(bar)
-        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(8)
         profile_label = QLabel("1. 기준 프로파일")
         profile_label.setObjectName("configBuilderStepLabel")
@@ -1573,13 +1634,14 @@ class SwitchConfigBuilderWidget(QWidget):
 
     def _make_summary_chip(self, text: str) -> QLabel:
         label = QLabel(text)
-        label.setStyleSheet("padding: 2px 8px; border: 0; border-left: 2px solid #d0d5dd; background: transparent; color: #475467;")
+        label.setStyleSheet(f"padding: 2px 14px 2px 0; border: 0; background: transparent; color: {tokens.MUTED};")
         return label
 
     def _build_embedded_advanced_panel(self) -> QWidget:
         panel = QWidget()
+        panel.setObjectName("configBuilderAdvancedContent")
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(6)
         self.advanced_sections = {}
         for key, title, factory in (
@@ -1609,7 +1671,7 @@ class SwitchConfigBuilderWidget(QWidget):
     def create_profile_management_button(self, parent: QWidget):
         button = make_action_button(
             "설정 프로파일 만들기·관리",
-            ActionKind.PRIMARY,
+            ActionKind.SECONDARY,
             tooltip=(
                 "설정 프로파일은 변수와 명령 블록으로 장비별 설정 명령을 만듭니다. "
                 "새로 만들거나 현재 기준 프로파일을 편집·복사·삭제합니다. "
@@ -1618,7 +1680,7 @@ class SwitchConfigBuilderWidget(QWidget):
             object_name="configBuilderProfileManagementButton",
         )
         button.setParent(parent)
-        button.setIcon(icon("server-cog", "#ffffff"))
+        button.setIcon(button_icon("server-cog"))
         menu = QMenu(button)
         selected_profile_label = menu.addSection("")
         profile_actions = []
@@ -1747,14 +1809,14 @@ class SwitchConfigBuilderWidget(QWidget):
         group = QGroupBox("명령 블록 선택")
         group.setObjectName("configBuilderBlockToggleGroup")
         group.setStyleSheet(
-            """
+            tokens.fill("""
             QGroupBox#configBuilderBlockToggleGroup,
             QScrollArea#configBuilderBlockToggleScroll,
             QWidget#configBuilderBlockToggleViewport,
             QWidget#configBuilderBlockToggleContainer {
-                background: #ffffff;
+                background: @surface@;
             }
-            """
+            """)
         )
         outer = QVBoxLayout(group)
         outer.setContentsMargins(6, 10, 6, 6)
@@ -1779,7 +1841,7 @@ class SwitchConfigBuilderWidget(QWidget):
         self.filter_field_combo = NoWheelComboBox()
         self.filter_field_combo.addItem("전체")
         self.filter_value_edit = QLineEdit()
-        self.filter_value_edit.setPlaceholderText("예: A구역, DSW, 192.168.10")
+        self.filter_value_edit.setPlaceholderText("예: DSW 또는 192.168.0")
         clear_button = make_action_button("필터 초기화", ActionKind.CANCEL)
         clear_button.clicked.connect(self.clear_filter)
         layout.addRow("필터 항목", self.filter_field_combo)
@@ -1889,6 +1951,7 @@ class SwitchConfigBuilderWidget(QWidget):
         toolbar = QToolBar("Main Toolbar", self)
         toolbar.setMovable(False)
         toolbar.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        toolbar.setIconSize(BUTTON_ICON_SIZE)
         self.main_toolbar = toolbar
         for text, handler in (
             ("장비 파일 저장", self.save_current_file),
@@ -1897,7 +1960,7 @@ class SwitchConfigBuilderWidget(QWidget):
         ):
             action = QAction(text, self)
             if text == "장비 파일 저장":
-                action.setIcon(icon("save"))
+                action.setIcon(button_icon("save"))
             action.triggered.connect(handler)
             toolbar.addAction(action)
             if text == "장비 파일 저장":
@@ -1911,9 +1974,9 @@ class SwitchConfigBuilderWidget(QWidget):
         panel = QWidget()
         panel.setObjectName("configBuilderLeftPanel")
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setContentsMargins(14, 12, 14, 14)
         layout.setSpacing(8)
-        title = QLabel("2. 장비 값 입력 · 한 행이 장비 한 대입니다")
+        title = QLabel("2. 장비 값 입력 (한 행이 장비 한 대)")
         title.setObjectName("configBuilderStepLabel")
         layout.addWidget(title)
         layout.addWidget(self._build_embedded_empty_state())
@@ -1993,15 +2056,14 @@ class SwitchConfigBuilderWidget(QWidget):
     def _build_embedded_empty_state(self) -> QWidget:
         empty = QWidget()
         empty.setObjectName("configBuilderEmptyState")
-        empty.setStyleSheet("QWidget#configBuilderEmptyState { border: 1px dashed #d0d5dd; border-radius: 5px; background: transparent; }")
         layout = QVBoxLayout(empty)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(6)
+        layout.setContentsMargins(0, 2, 0, 6)
+        layout.setSpacing(2)
         title = QLabel("아직 장비 목록이 없습니다.")
-        title.setStyleSheet("font-weight: 700; color: #1e293b;")
+        title.setStyleSheet(f"font-weight: 600; color: {tokens.TEXT};")
         message = QLabel("샘플로 시작하거나 장비 변수 파일(CSV/XLSX)을 여세요.")
         message.setWordWrap(True)
-        message.setStyleSheet("color: #475569;")
+        message.setStyleSheet(f"color: {tokens.MUTED};")
         layout.addWidget(title)
         layout.addWidget(message)
         return empty
@@ -2011,11 +2073,11 @@ class SwitchConfigBuilderWidget(QWidget):
         panel.setObjectName("configBuilderRightPanel")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(3)
+        layout.setSpacing(10)
 
         action_group = QGroupBox("3. 만들어진 CLI 확인·복사")
         action_layout = QVBoxLayout(action_group)
-        action_layout.setContentsMargins(5, 5, 5, 5)
+        action_layout.setContentsMargins(0, 0, 0, 5)
         action_layout.setSpacing(3)
 
         navigation_row = QHBoxLayout()
@@ -2050,6 +2112,7 @@ class SwitchConfigBuilderWidget(QWidget):
         self.save_each_cli_action.triggered.connect(self.save_each_cli)
         self.save_cli_button.setMenu(self.save_cli_menu)
         export_row.addWidget(self.save_cli_button)
+        export_row.addStretch(1)
         action_layout.addLayout(export_row)
         self.send_to_inspector_button = make_action_button(
             "장비 점검으로 보내기",
@@ -2082,26 +2145,27 @@ class SwitchConfigBuilderWidget(QWidget):
 
         summary_group = QGroupBox("선택")
         summary_layout = QVBoxLayout(summary_group)
-        summary_layout.setContentsMargins(5, 5, 5, 5)
+        summary_layout.setContentsMargins(0, 0, 0, 5)
         summary_layout.setSpacing(3)
         self.selected_device_label = QLabel("장비 미선택")
         self.selected_device_label.setWordWrap(True)
         self.selected_device_label.setObjectName("SelectionName")
         self.cli_status_label = QLabel("CLI 대기")
         self.cli_status_label.setWordWrap(True)
-        self.cli_status_label.setStyleSheet(_status_badge_style("#98a2b3"))
+        self.cli_status_label.setStyleSheet(_status_badge_style())
         self.work_state_label = QLabel("작업 상태 · 대기")
         self.work_state_label.setWordWrap(True)
-        self.work_state_label.setStyleSheet("color: #5f6b76;")
+        self.work_state_label.setStyleSheet(f"color: {tokens.MUTED};")
         self.profile_effect_label = QLabel("입력값 요약")
         self.profile_effect_label.setWordWrap(True)
-        self.profile_effect_label.setStyleSheet("color: #4e4a41;")
+        self.profile_effect_label.setStyleSheet(f"color: {tokens.MUTED};")
         summary_layout.addWidget(self.selected_device_label)
         summary_layout.addWidget(self.cli_status_label)
         summary_layout.addWidget(self.work_state_label)
         layout.addWidget(summary_group)
 
         self.detail_tabs = QTabWidget()
+        self.detail_tabs.setObjectName("configBuilderDetailTabs")
         self.detail_tabs.setDocumentMode(True)
         self.detail_tabs.setUsesScrollButtons(False)
         self.detail_tabs.setElideMode(Qt.ElideRight)
@@ -2109,7 +2173,7 @@ class SwitchConfigBuilderWidget(QWidget):
 
         guide_tab = QWidget()
         guide_layout = QVBoxLayout(guide_tab)
-        guide_layout.setContentsMargins(4, 4, 4, 4)
+        guide_layout.setContentsMargins(10, 10, 10, 10)
         guide_layout.setSpacing(3)
         self.profile_title_label = QLabel("프로파일")
         self.profile_title_label.setWordWrap(True)
@@ -2132,7 +2196,7 @@ class SwitchConfigBuilderWidget(QWidget):
 
         reference_tab = QWidget()
         reference_layout = QVBoxLayout(reference_tab)
-        reference_layout.setContentsMargins(4, 4, 4, 4)
+        reference_layout.setContentsMargins(10, 10, 10, 10)
         self.profile_reference_table = QTableWidget(0, 6)
         self.profile_reference_table.setHorizontalHeaderLabels(["변수", "현재 값", "타입", "필수", "기본값", "설명"])
         self.profile_reference_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -2146,7 +2210,7 @@ class SwitchConfigBuilderWidget(QWidget):
 
         issue_tab = QWidget()
         issue_layout = QVBoxLayout(issue_tab)
-        issue_layout.setContentsMargins(4, 4, 4, 4)
+        issue_layout.setContentsMargins(10, 10, 10, 10)
         self.issue_list = QListWidget()
         self.issue_list.setMinimumHeight(72)
         issue_layout.addWidget(self.issue_list)
@@ -2154,7 +2218,7 @@ class SwitchConfigBuilderWidget(QWidget):
 
         cli_tab = QWidget()
         cli_layout = QVBoxLayout(cli_tab)
-        cli_layout.setContentsMargins(4, 4, 4, 4)
+        cli_layout.setContentsMargins(10, 10, 10, 10)
         self.cli_preview = QPlainTextEdit()
         self.cli_preview.setReadOnly(True)
         self.cli_preview.setLineWrapMode(QPlainTextEdit.NoWrap)
@@ -2169,6 +2233,7 @@ class SwitchConfigBuilderWidget(QWidget):
     def _configure_table_view(self, table_view: QTableView) -> None:
         table_view.setHorizontalHeader(AutoScrollHeaderView(Qt.Horizontal, table_view))
         header = table_view.horizontalHeader()
+        header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         if isinstance(header, AutoScrollHeaderView):
             header.boundaryDropRequested.connect(self._handle_header_boundary_drop)
         table_view.setAlternatingRowColors(True)
@@ -2519,7 +2584,7 @@ class SwitchConfigBuilderWidget(QWidget):
         profile = self.profiles.get(profile_id) if profile_id else None
         if not profile or not profile.blocks:
             hint = QLabel("프로파일을 선택하면 블록이 표시됩니다.")
-            hint.setStyleSheet("color: #8a8070;")
+            hint.setStyleSheet(f"color: {tokens.MUTED};")
             hint.setWordWrap(True)
             self.block_toggle_container_layout.addWidget(hint)
             return
@@ -3250,6 +3315,19 @@ class SwitchConfigBuilderWidget(QWidget):
             self._save_app_state()
 
     def schedule_auto_resize(self, *_: Any) -> None:
+        self._columns_to_resize = None  # all of them
+        self.resize_timer.start()
+
+    def _resize_for_changed_text(self, first: QModelIndex, last: QModelIndex, roles: list[int]) -> None:
+        # The background shows errors and finished rows and never changes a width.
+        if set(roles) == {BACKGROUND_ROLE}:
+            return
+        # A width depends only on the cells of its own column.
+        changed = set(range(first.column(), last.column() + 1))
+        if not self.resize_timer.isActive():
+            self._columns_to_resize = changed
+        elif self._columns_to_resize is not None:
+            self._columns_to_resize |= changed
         self.resize_timer.start()
 
     def auto_size_table_columns(self) -> None:
@@ -3257,7 +3335,10 @@ class SwitchConfigBuilderWidget(QWidget):
             return
         self._syncing_width = True
         try:
+            columns, self._columns_to_resize = self._columns_to_resize, None
             for column, header in enumerate(self.table_model.headers):
+                if columns is not None and column not in columns:
+                    continue
                 view = None
                 if not self.pinned_table_view.isColumnHidden(column):
                     view = self.pinned_table_view
@@ -3560,9 +3641,9 @@ class SwitchConfigBuilderWidget(QWidget):
             self.selected_device_label.setText("장비 미선택")
             self.selected_device_label.setToolTip("")
             self.cli_status_label.setText("CLI 대기")
-            self.cli_status_label.setStyleSheet(_status_badge_style("#98a2b3"))
+            self.cli_status_label.setStyleSheet(_status_badge_style())
             self.work_state_label.setText("작업 상태 · 대기")
-            self.work_state_label.setStyleSheet("color: #5f6b76;")
+            self.work_state_label.setStyleSheet(f"color: {tokens.MUTED};")
             self.profile_effect_label.setText("입력값 요약")
             self._clear_detail_tabs()
             self.issue_list.clear()
@@ -3586,14 +3667,14 @@ class SwitchConfigBuilderWidget(QWidget):
         line_count = len([line for line in (rendered.text.splitlines() if rendered else []) if line.strip()])
         if rendered:
             self.cli_status_label.setText(f"복사 가능 · {line_count}줄 · 오류 {error_count} · 경고 {warning_count}")
-            self.cli_status_label.setStyleSheet(_status_badge_style("#16a34a"))
+            self.cli_status_label.setStyleSheet(_status_badge_style(tokens.OK))
         else:
             self.cli_status_label.setText(f"확인 필요 · 오류 {error_count} · 경고 {warning_count}")
-            self.cli_status_label.setStyleSheet(_status_badge_style("#dc2626"))
+            self.cli_status_label.setStyleSheet(_status_badge_style(tokens.ERROR))
         state_style = {
-            ROW_STATE_PENDING: ("작업 상태 · 대기", "color: #5f6b76;"),
-            ROW_STATE_COPIED: ("작업 상태 · 복사 완료", "color: #1f4f85;"),
-            ROW_STATE_DONE: ("작업 상태 · 적용 완료", "color: #1f6a34;"),
+            ROW_STATE_PENDING: ("작업 상태 · 대기", f"color: {tokens.MUTED};"),
+            ROW_STATE_COPIED: ("작업 상태 · 복사 완료", f"color: {tokens.ACCENT};"),
+            ROW_STATE_DONE: ("작업 상태 · 적용 완료", f"color: {tokens.OK};"),
         }
         state_text, state_css = state_style.get(row_state, state_style[ROW_STATE_PENDING])
         self.work_state_label.setText(state_text)
@@ -4671,19 +4752,19 @@ class SwitchConfigBuilderWidget(QWidget):
         issue_rows = sum(1 for issues in self.current_row_issues.values() if any(issue.level == "error" for issue in issues))
         if not self.current_file_path:
             text = "파일을 열면 저장 상태를 표시합니다."
-            accent = "#98a2b3"
+            accent = tokens.MUTED
         elif not self.auto_save_check.isChecked():
             text = "수동 저장 모드입니다."
-            accent = "#d97706"
+            accent = tokens.WARN
         elif issue_rows and self.allow_error_autosave_check.isChecked():
             text = f"오류 {issue_rows}행 포함 상태로 실시간 저장 중입니다."
-            accent = "#dc2626"
+            accent = tokens.ERROR
         elif issue_rows:
             text = f"오류 {issue_rows}행 때문에 자동 저장이 보류될 수 있습니다."
-            accent = "#dc2626"
+            accent = tokens.ERROR
         else:
             text = "오류 없이 실시간 저장 중입니다."
-            accent = "#16a34a"
+            accent = tokens.OK
         self.save_status_label.setText(text)
         self.save_status_label.setStyleSheet(_status_badge_style(accent, padding="4px 6px"))
 
@@ -4740,6 +4821,7 @@ class DesktopWindow(QMainWindow):
             exports_dir=exports_dir,
         )
         self.setCentralWidget(self.builder)
+        polish_workspace(self.builder)
         self.profile_toolbar = QToolBar("프로파일 작업", self)
         self.profile_toolbar.setObjectName("configBuilderProfileToolbar")
         self.profile_toolbar.setMovable(False)

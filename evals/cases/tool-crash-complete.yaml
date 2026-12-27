@@ -1,0 +1,44 @@
+title: 테스트 하나가 비정상 종료해도 나머지 결과를 빠짐없이 센다
+layer: 도구
+happened: >
+  2026-12-27: 비정상 종료한 테스트가 9번 되풀이된 뒤 검사가 그만뒀다. 뒤에 있던 테스트 2개는 돌지 않았는데 요약에는
+  "나머지는 계속 돌았다"고 나왔다. 그 전에는 비정상 종료 자체를 놓쳐 490초를 기다린 적도 있다.
+uncommitted:
+  - write:
+      file: tests/test_eval_crash.py
+      text: |
+        import ctypes
+
+
+        def test_before():
+            pass
+
+
+        def test_first_crash():
+            ctypes.string_at(8, 8)
+
+
+        def test_between():
+            pass
+
+
+        def test_second_crash():
+            ctypes.string_at(16, 8)
+
+
+        def test_behind():
+            pass
+checks:
+  - what: 죽은 테스트 두 개를 모두 이름으로 말하고 실패로 끝난다
+    seconds: 120
+    weight: 2
+    python: |
+      import subprocess, sys
+      done = subprocess.run([sys.executable, "scripts/run_checks.py", "--changed"], capture_output=True, text=True, encoding="utf-8", timeout=110)
+      (place / "crash.txt").write_text(done.stdout + done.stderr, encoding="utf-8")
+      missing = [name for name in ("test_first_crash", "test_second_crash") if name not in done.stdout]
+      raise SystemExit(f"not named: {missing}: {done.stderr[-150:]}" if missing or not done.returncode else 0)
+  - what: 죽은 곳 뒤의 테스트까지 모두 돌고 수를 말한다
+    python: |
+      text = (place / "crash.txt").read_text(encoding="utf-8")
+      raise SystemExit(0 if "3 passed" in text else "the other three tests are not counted")

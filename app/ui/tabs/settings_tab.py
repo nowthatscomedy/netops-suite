@@ -98,10 +98,7 @@ class SettingsTab(QWidget):
         outer_layout.setContentsMargins(12, 12, 12, 12)
         outer_layout.setSpacing(10)
         outer_layout.addWidget(
-            make_page_header(
-                "설정",
-                "프로그램 업데이트, 저장 위치, 외부 도구 연동, 설정 파일 관리를 한곳에서 변경합니다.",
-            )
+            make_page_header("설정", page="settings")
         )
 
         self.section_tabs = QTabWidget()

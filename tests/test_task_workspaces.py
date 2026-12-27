@@ -585,7 +585,7 @@ def test_builder_header_profile_actions_reuse_editor_and_keep_cancelled_changes(
     button = surface.profile_management_button
     assert button.isVisibleTo(surface)
     assert button.text() == "설정 프로파일 만들기·관리"
-    assert button.property("actionKind") == "primary"
+    assert button.property("actionKind") == "secondary"  # starting work is the primary action
     assert surface.rect().contains(QRect(button.mapTo(surface, QPoint()), button.size()))
     assert "profiles" not in builder.advanced_sections
     menu = button.menu()

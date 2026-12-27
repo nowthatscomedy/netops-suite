@@ -5,12 +5,13 @@ import queue
 import re
 import subprocess
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from app.models.result_models import OperationResult, PingResult
 from app.utils.parser import parse_target_entries
 from app.utils.process_utils import no_window_creationflags, windows_console_encoding
+from app.utils.response_times import ResponseTimes
 
 
 class PingService:
@@ -36,9 +37,8 @@ class PingService:
             raise ValueError("최소 1개 이상의 Ping 대상을 입력해 주세요.")
 
         worker_count = len(targets) if max_workers is None else max(1, min(max_workers, len(targets)))
-        results: list[PingResult] = []
         with ThreadPoolExecutor(max_workers=worker_count) as executor:
-            future_map = {
+            running = [
                 executor.submit(
                     self._ping_target,
                     name,
@@ -48,13 +48,10 @@ class PingService:
                     continuous,
                     progress_callback,
                     cancel_event,
-                ): (name, target)
+                )
                 for name, target in targets
-            }
-            for future in as_completed(future_map):
-                result = future.result()
-                results.append(result)
-        return sorted(results, key=lambda item: (item.name.lower(), item.target.lower()))
+            ]
+            return [future.result() for future in running]  # in the order entered
 
     def quick_ping(self, target: str, count: int = 2, timeout_ms: int = 4000) -> OperationResult:
         result = self._ping_target(target, target, count, timeout_ms, False, None, None)
@@ -90,8 +87,7 @@ class PingService:
         )
 
         output_queue: queue.Queue[str | None] = queue.Queue()
-        stats = {"sent": 0, "received": 0, "rtts": [], "last_seen": "", "last_status": "대기"}
-        output_lines: list[str] = []
+        stats = self._new_stats()
 
         def reader() -> None:
             try:
@@ -124,7 +120,6 @@ class PingService:
                     break
                 continue
 
-            output_lines.append(item)
             self._consume_ping_line(name, target, item, stats, progress_callback)
 
             if not continuous and stats["sent"] >= count and process.poll() is not None:
@@ -137,7 +132,7 @@ class PingService:
 
         sent = int(stats["sent"])
         received = int(stats["received"])
-        rtts = list(stats["rtts"])
+        rtts: ResponseTimes = stats["rtts"]
         packet_loss = round(((sent - received) / sent) * 100, 2) if sent else 100.0
         status = "정상" if received == sent and sent > 0 else "일부 손실" if received > 0 else "실패"
         error = ""
@@ -154,12 +149,16 @@ class PingService:
             packet_loss=packet_loss,
             sent=sent,
             received=received,
-            min_rtt=min(rtts) if rtts else None,
-            avg_rtt=round(sum(rtts) / len(rtts), 2) if rtts else None,
-            max_rtt=max(rtts) if rtts else None,
+            min_rtt=rtts.shortest,
+            avg_rtt=rtts.average,
+            max_rtt=rtts.longest,
             last_seen=str(stats["last_seen"]),
             error=error,
         )
+
+    @staticmethod
+    def _new_stats() -> dict:
+        return {"sent": 0, "received": 0, "rtts": ResponseTimes(), "last_seen": "", "last_status": "대기"}
 
     def _consume_ping_line(self, name: str, target: str, line: str, stats: dict, progress_callback) -> None:
         stripped = line.strip()
@@ -173,7 +172,7 @@ class PingService:
             rtt = float(reply_match.group(1))
             stats["sent"] += 1
             stats["received"] += 1
-            stats["rtts"].append(rtt)
+            stats["rtts"].add(rtt)
             stats["last_seen"] = timestamp
             stats["last_status"] = "정상"
         elif any(marker.lower() in stripped.lower() for marker in self.TIMEOUT_MARKERS):
@@ -189,7 +188,7 @@ class PingService:
 
         sent = int(stats["sent"])
         received = int(stats["received"])
-        rtts = list(stats["rtts"])
+        rtts: ResponseTimes = stats["rtts"]
         packet_loss = round(((sent - received) / sent) * 100, 2) if sent else 100.0
         result = PingResult(
             name=name,
@@ -199,9 +198,9 @@ class PingService:
             packet_loss=packet_loss,
             sent=sent,
             received=received,
-            min_rtt=min(rtts) if rtts else None,
-            avg_rtt=round(sum(rtts) / len(rtts), 2) if rtts else None,
-            max_rtt=max(rtts) if rtts else None,
+            min_rtt=rtts.shortest,
+            avg_rtt=rtts.average,
+            max_rtt=rtts.longest,
             last_seen=str(stats["last_seen"]),
         )
         if progress_callback is not None:

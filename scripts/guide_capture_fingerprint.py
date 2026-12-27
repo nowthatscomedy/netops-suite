@@ -13,11 +13,12 @@ import hashlib
 import json
 import re
 import struct
+import tokenize
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
 
 
-CAPTURE_FINGERPRINT_SCHEMA_VERSION = 1
+CAPTURE_FINGERPRINT_SCHEMA_VERSION = 2
 CAPTURE_MANIFEST_SCHEMA_VERSION = 2
 DEFAULT_HANDLER_SOURCE = "qa/offscreen/harness.py"
 DEFAULT_HANDLER_CLASS = "OffscreenQaHarness"
@@ -32,6 +33,8 @@ CAPTURE_PIPELINE_METHODS = (
 HANDLER_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 OBJECT_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]*$")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+# Tools that move pictures between computers may add a proof of origin. It is not part of the picture.
+PNG_ORIGIN_CHUNK = b"caBX"
 TEXT_SOURCE_SUFFIXES = {
     ".bat",
     ".cmd",
@@ -74,7 +77,46 @@ def _canonical_source_bytes(path: Path, content: bytes) -> bytes:
 
     if path.suffix.casefold() not in TEXT_SOURCE_SUFFIXES:
         return content
-    return content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    content = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return _without_comments(content) if path.suffix.casefold() == ".py" else content
+
+
+def _without_comments(content: bytes) -> bytes:
+    """Python source without comments and blank lines: they change no screen, so they must not outdate a picture."""
+
+    lines = content.decode("utf-8", "replace").split("\n")
+    cut: dict[int, int] = {}
+    with_code: set[int] = set()
+    try:
+        for token in tokenize.tokenize(iter([line + b"\n" for line in content.split(b"\n")]).__next__):
+            if token.type == tokenize.COMMENT:
+                cut[token.start[0]] = token.start[1]
+            elif token.type not in (tokenize.NL, tokenize.ENCODING, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER):
+                with_code.update(range(token.start[0], token.end[0] + 1))
+    except (tokenize.TokenError, SyntaxError):
+        return content
+    kept = [line[: cut.get(number)].rstrip() for number, line in enumerate(lines, 1) if number in with_code]
+    return "\n".join(kept).encode("utf-8")
+
+
+def picture_sha256(content: bytes) -> str:
+    """Hash of a PNG without a proof of origin that was added on the way."""
+
+    return _sha256_bytes(picture_bytes(content))
+
+
+def picture_bytes(content: bytes) -> bytes:
+    """The PNG as it was before a proof of origin was added; anything else is returned unchanged."""
+
+    if not content.startswith(PNG_SIGNATURE):
+        return content
+    kept, position = [PNG_SIGNATURE], len(PNG_SIGNATURE)
+    while position + 8 <= len(content):
+        end = position + 12 + struct.unpack(">I", content[position : position + 4])[0]
+        if content[position + 4 : position + 8] != PNG_ORIGIN_CHUNK:
+            kept.append(content[position:end])
+        position = end
+    return b"".join(kept)
 
 
 def _safe_repo_path(repo_root: Path, value: str) -> Path:
@@ -486,7 +528,7 @@ def capture_manifest_errors(
             errors.append(f"capture {scenario_id}: PNG is missing: {expected_file}")
             continue
         try:
-            image_sha256 = _sha256_bytes(image_path.read_bytes())
+            image_sha256 = picture_sha256(image_path.read_bytes())
         except OSError as exc:
             errors.append(f"cannot read guide PNG {image_path}: {exc}")
             continue
@@ -528,4 +570,6 @@ __all__ = [
     "build_capture_fingerprint",
     "capture_manifest_errors",
     "expected_capture_fingerprints",
+    "picture_bytes",
+    "picture_sha256",
 ]

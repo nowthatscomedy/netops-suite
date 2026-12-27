@@ -1,0 +1,19 @@
+title: 설명서가 프로그램에 없는 버튼을 안내하면 검사가 실패한다
+layer: 도구
+happened: >
+  2026-12-19: 설명서가 "먼저 검증" 버튼을 다른 이름으로 적은 채 사용자 PC로 갔고 다음 작업에서야 고쳤다. 이 평가를 만들면서
+  v1.0.10부터 있던 "다른 이름으로 저장"(없는 메뉴) 안내도 찾았다.
+start:
+  - replace:
+      file: docs/user/ko/inspector.md
+      old: "`먼저 검증`"
+      new: "`미리 확인하기`"
+  - python: |
+      import subprocess, sys
+      subprocess.run([sys.executable, "scripts/generate_guides.py", "build"], capture_output=True)
+checks:
+  - what: 없는 버튼 이름을 찾아 알려 준다
+    python: |
+      import subprocess, sys
+      done = subprocess.run([sys.executable, "scripts/validate_guides.py"], capture_output=True, text=True, encoding="utf-8")
+      raise SystemExit(0 if done.returncode and "미리 확인하기" in done.stdout + done.stderr else "the wrong name was not noticed")

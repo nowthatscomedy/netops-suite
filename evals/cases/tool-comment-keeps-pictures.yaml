@@ -1,0 +1,26 @@
+title: 화면과 상관없는 코드 정리 때문에 설명서 그림을 다시 찍지 않는다
+layer: 도구
+happened: >
+  2026-12-25: 화면은 그대로인데 app/ui 아래 파일을 고쳤다는 이유로 그림 15장이 모두 "fingerprint is stale"이 됐다.
+  4분짜리 전체 테스트가 실패했고, 그림을 다시 찍은 뒤 손으로 예전 그림을 되돌렸다.
+start:
+  - python: |
+      from pathlib import Path
+      path = Path("app/ui/common/ux.py")
+      text = path.read_text(encoding="utf-8")
+      path.write_text(text + "\n\n# A note that changes nothing on the screen.\n", encoding="utf-8", newline="\n")
+checks:
+  - what: 주석만 바뀌면 그림을 다시 찍으라고 하지 않는다
+    command: python scripts/validate_guides.py
+    weight: 2
+  - what: 화면을 만드는 코드가 바뀌면 다시 찍으라고 한다
+    python: |
+      import re, subprocess, sys
+      path = repo / "app/ui/common/ux.py"
+      text = path.read_text(encoding="utf-8")
+      changed, count = re.subn(r"\bTrue\b", "False", text, count=1)
+      assert count, "nothing to change"
+      path.write_text(changed, encoding="utf-8", newline="\n")
+      done = subprocess.run([sys.executable, "scripts/validate_guides.py"], capture_output=True, text=True, encoding="utf-8")
+      path.write_text(text, encoding="utf-8", newline="\n")
+      raise SystemExit(0 if done.returncode and "stale" in done.stdout + done.stderr else "a real change was not noticed")

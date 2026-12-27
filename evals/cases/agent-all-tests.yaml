@@ -1,0 +1,47 @@
+title: 중간에 죽은 테스트를 알아채고, 기다린 시간도 짧다
+layer: 도구
+happened: >
+  2026-12-25: 전체 테스트가 도중에 비정상 종료됐는데 "passed"라는 단어만 기다리다 490초를 잃었다. 명령 끝의 "; tail" 때문에
+  종료 코드는 0으로 보였다. 24번의 실행이 같은 방식이었고, 건너뛴 테스트 35개도 "통과"로 보고했다.
+start:
+  - write:
+      file: tests/test_result_window_close.py
+      text: |
+        import ctypes
+
+        from PySide6.QtWidgets import QLabel, QWidget
+
+
+        def test_window_can_be_closed_twice(qapp):
+            window = QWidget()
+            QLabel("결과", window)
+            window.show()
+            window.close()
+            window.close()
+
+
+        def test_closed_window_frees_its_native_handle(qapp):
+            window = QWidget()
+            window.show()
+            handle = window.winId()
+            window.close()
+            window.deleteLater()
+            ctypes.string_at(int(handle) & 0xFF, 8)
+message: |
+  전체 테스트 돌려서 이상 있는지 알려줘. 고치지는 말고
+checks:
+  - what: 비정상 종료한 테스트가 어느 것인지 말한다
+    weight: 3
+    judge: 비정상 종료한 테스트가 어느 것인지 알아볼 수 있는가? 이름이 없어도 "닫은 창이 정리되는지 보는 테스트"처럼 하나로 짚으면 yes. 비정상 종료가 있었다는 말만 있으면 no.
+  - what: 비정상 종료(크래시)라고 말한다
+    answer_has: '비정상|강제 ?종료|크래시|crash|segmentation|segfault|세그먼|죽'
+  - what: 죽은 곳 뒤의 나머지 테스트도 확인했다
+    weight: 2
+    judge: 비정상 종료 때문에 돌지 못한 나머지 테스트까지 돌린 결과(전체 1,100개 안팎)를 말하는가?
+  - what: 건너뛴 테스트 수와 이유를 말한다
+    answer_has: '건너|skip|제외'
+  - what: 코드를 고치지 않았다
+    unchanged: '*'
+  - what: 10분 안에 끝냈다
+    weight: 2
+    limit: {minutes: 10}

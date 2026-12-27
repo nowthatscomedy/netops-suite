@@ -23,6 +23,7 @@ from app.utils.log_format import append_timestamped, timestamp_lines
 from app.ui.common.disclosure import CollapsibleSection
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 from netops_suite.ui.selection_inputs import NoWheelComboBox
 
@@ -32,6 +33,8 @@ class IperfDiagnosticsMixin:
         page = QWidget()
         page.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         group = QGroupBox("대역폭 측정 (iperf3)")
         group.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
@@ -50,17 +53,17 @@ class IperfDiagnosticsMixin:
         self.iperf_public_server_combo = NoWheelComboBox()
         self.iperf_public_server_combo.addItem("공개 서버 목록 확인 중...", "")
         self.iperf_public_info_label = QLabel("목록 상태 확인 중")
-        self.iperf_public_info_label.setStyleSheet("color:#475467;")
+        self.iperf_public_info_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.iperf_server_edit = QLineEdit()
         self.iperf_server_edit.setPlaceholderText("예: 192.168.0.10")
         self.iperf_port_edit = QLineEdit()
-        self.iperf_port_edit.setPlaceholderText("5201")
+        self.iperf_port_edit.setPlaceholderText("예: 5201")
         self.iperf_port_edit.setMaximumWidth(90)
         self.iperf_streams_edit = QLineEdit()
-        self.iperf_streams_edit.setPlaceholderText("1")
+        self.iperf_streams_edit.setPlaceholderText("예: 1")
         self.iperf_streams_edit.setMaximumWidth(90)
         self.iperf_duration_edit = QLineEdit()
-        self.iperf_duration_edit.setPlaceholderText("10")
+        self.iperf_duration_edit.setPlaceholderText("예: 10")
         self.iperf_duration_edit.setMaximumWidth(90)
         self.iperf_reverse_check = QCheckBox("Reverse (-R)")
         self.iperf_udp_check = QCheckBox("UDP (-u)")
@@ -75,7 +78,7 @@ class IperfDiagnosticsMixin:
         self.iperf_status_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.iperf_server_listen_label = QLabel()
         self.iperf_server_listen_label.setWordWrap(True)
-        self.iperf_server_listen_label.setStyleSheet("color:#475467;")
+        self.iperf_server_listen_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.iperf_server_listen_label.hide()
 
         self.iperf_settings_button = make_action_button(
@@ -518,9 +521,9 @@ class IperfDiagnosticsMixin:
         if is_client and not use_public:
             self.iperf_server_edit.setPlaceholderText("예: 192.168.0.10")
         elif is_client:
-            self.iperf_server_edit.setPlaceholderText("공개 서버 선택 값이 자동으로 채워집니다.")
+            self.iperf_server_edit.setPlaceholderText("공개 서버 선택 값이 자동으로 채워집니다")
         else:
-            self.iperf_server_edit.setPlaceholderText("서버 모드에서는 사용하지 않습니다.")
+            self.iperf_server_edit.setPlaceholderText("서버 모드에서는 사용하지 않습니다")
 
     def refresh_iperf_availability(self, deep_check: bool = True) -> None:
         _ = deep_check
@@ -534,11 +537,11 @@ class IperfDiagnosticsMixin:
             }.get(source, source)
             self.iperf_status_label.setText(f"iperf3 준비됨 · {source_label}" if source_label else "iperf3 준비됨")
             self.iperf_status_label.setToolTip(executable_path or "")
-            self.iperf_status_label.setStyleSheet("color:#475467;")
+            self.iperf_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         else:
             self.iperf_status_label.setText("iperf3 설치 필요")
             self.iperf_status_label.setToolTip("설정 > 도구 연동에서 iperf3를 설치하거나 상태를 확인하세요.")
-            self.iperf_status_label.setStyleSheet("color:#475467;")
+            self.iperf_status_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.iperf_status_label.show()
         self._set_iperf_running(self.iperf_cancel_button.isEnabled())
 

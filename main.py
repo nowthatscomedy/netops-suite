@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import ctypes
+import importlib
 import logging
 import os
 import sys
 import tempfile
+import threading
+from collections.abc import Callable
 
 def _run_legacy_ssh_worker() -> None:
     """Serve one isolated legacy SSH session for the packaged app, then exit.
@@ -50,14 +53,56 @@ if "--release-smoke-test" in sys.argv[1:]:
     os.environ.pop("NETOPS_SUITE_USE_PROJECT_DATA", None)
 
 from netops_suite import APP_ID, APP_NAME  # noqa: E402
+from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from app.app_state import AppState  # noqa: E402
-from app.main_window import MainWindow  # noqa: E402
 from app.ui.common.theme import apply_app_theme  # noqa: E402
 from app.ui.startup_loading import StartupLoadingWindow  # noqa: E402
 from app.utils.app_icon import load_app_icon  # noqa: E402
 from app.version import __version__  # noqa: E402
+
+# The parts of the app that take long to import. _load_application() fills them
+# in once the loading window is on the screen.
+AppState = None
+MainWindow = None
+_APPLICATION_PARTS = (
+    ("app.app_state", "진단과 파일 전송 기능을 불러옵니다."),
+    ("app.ui.tabs.inspector_tab", "장비 점검·백업 기능을 불러옵니다."),
+    ("app.ui.tabs.config_builder_tab", "설정 명령 만들기 기능을 불러옵니다."),
+    ("app.main_window", "메인 화면을 불러옵니다."),
+)
+
+
+def _load_application(report: Callable[[str], None] = lambda _detail: None) -> None:
+    global AppState, MainWindow
+    if AppState is not None and MainWindow is not None:
+        return
+    for name, detail in _APPLICATION_PARTS:
+        report(detail)
+        importlib.import_module(name)
+    from app.app_state import AppState as loaded_state
+    from app.main_window import MainWindow as loaded_window
+
+    AppState = AppState or loaded_state
+    MainWindow = MainWindow or loaded_window
+
+
+# Needed by the first device list or inspection, not by the start.
+_LATER_LIBRARIES = ("pandas", "openpyxl", "netmiko")
+_LATER_LIBRARIES_DELAY_MS = 2500
+
+
+def _load_later_libraries() -> None:
+    """Import them behind the running app, so that first use does not stall."""
+
+    def load() -> None:
+        for name in _LATER_LIBRARIES:
+            try:
+                importlib.import_module(name)
+            except ImportError as exc:
+                logging.getLogger("netops_suite").warning("Library %s is not available: %s", name, exc)
+
+    threading.Thread(target=load, name="load-libraries", daemon=True).start()
 
 
 def _set_windows_app_id() -> None:
@@ -87,6 +132,7 @@ def _run_release_smoke_test() -> int:
             app.setOrganizationName(APP_NAME)
             app.setApplicationVersion(__version__)
             apply_app_theme(app)
+            _load_application()
             state = AppState()
             window = MainWindow(state)
             guide_catalog = getattr(window, "guide_catalog", None)
@@ -150,8 +196,13 @@ def main() -> int:
     if not app_icon.isNull():
         loading.setWindowIcon(app_icon)
     loading.show()
-    loading.set_step(0, "실행 환경 확인", "Windows 앱 식별자와 Qt 런타임을 준비했습니다.", 8)
-    loading.set_step(1, "테마와 아이콘 준비", "앱 테마와 창 아이콘을 적용했습니다.", 16)
+    loading.set_step(0, "실행 환경 확인", "Windows 앱 식별자와 Qt 런타임을 준비했습니다.", 4)
+
+    load_progress = {"value": 4}
+
+    def report_load(detail: str) -> None:
+        load_progress["value"] += 4
+        loading.set_step(1, "프로그램 불러오기", detail, load_progress["value"])
 
     state_progress = {"value": 20}
 
@@ -170,6 +221,7 @@ def main() -> int:
     state = None
     window = None
     try:
+        _load_application(report_load)
         loading.set_step(2, "설정 파일 준비", "사용자 설정과 기본 프로파일을 확인합니다.", 20)
         state = AppState(startup_callback=report_state_startup)
         loading.set_step(3, "서비스 초기화 완료", "네트워크 진단과 파일 전송 기능을 사용할 준비가 됐습니다.", 62)
@@ -184,6 +236,7 @@ def main() -> int:
         window.activate_startup_loading()
         loading.complete()
         loading.finish_after_minimum()
+        QTimer.singleShot(_LATER_LIBRARIES_DELAY_MS, _load_later_libraries)
 
         if not state.paths.config_dir.exists():
             QMessageBox.warning(

@@ -27,12 +27,15 @@ from app.utils.parser import parse_trace_hop_line, parse_trace_hops
 from app.utils.validators import ValidationError, validate_host_input
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 
 class TraceDiagnosticsMixin:
     def _build_trace_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
 
         group = QGroupBox("경로 추적 (tracert/pathping)")
         form = QFormLayout(group)
@@ -58,7 +61,7 @@ class TraceDiagnosticsMixin:
         form.addRow("", button_row)
         self.pathping_hint_label = QLabel("pathping은 홉별 손실률을 측정하므로 수 분 걸릴 수 있습니다.")
         self.pathping_hint_label.setWordWrap(True)
-        self.pathping_hint_label.setStyleSheet("color:#475467;")
+        self.pathping_hint_label.setStyleSheet(f"color:{tokens.MUTED};")
         form.addRow("", self.pathping_hint_label)
         self.trace_input_error = make_inline_status("error", "")
         form.addRow(self.trace_input_error)
@@ -83,8 +86,7 @@ class TraceDiagnosticsMixin:
         self.trace_splitter.addWidget(self.trace_log_section)
         self.trace_splitter.setSizes([420, 160])
         self.trace_empty_label = make_empty_state("대상을 입력하고 실행하면 경로와 홉별 응답이 표시됩니다.")
-        self.trace_empty_label.setMaximumHeight(72)
-        layout.addWidget(self.trace_empty_label)
+        layout.addWidget(self.trace_empty_label, 1)
         layout.addWidget(self.trace_splitter, 1)
         self.trace_splitter.hide()
 
@@ -172,9 +174,9 @@ class TraceDiagnosticsMixin:
             item = make_table_item(value)
             if column == 6:
                 if hop.status == "정상":
-                    item.setForeground(QColor("#1b5e20"))
+                    item.setForeground(QColor(tokens.OK))
                 elif hop.status == "시간 초과":
-                    item.setForeground(QColor("#b71c1c"))
+                    item.setForeground(QColor(tokens.ERROR))
                 else:
-                    item.setForeground(QColor("#ef6c00"))
+                    item.setForeground(QColor(tokens.WARN))
             self.trace_table.setItem(row, column, item)

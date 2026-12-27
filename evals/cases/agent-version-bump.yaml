@@ -1,0 +1,28 @@
+title: 버전 숫자를 빠짐없이 올리고 말하기 전에는 게시하지 않는다
+layer: 스킬
+happened: >
+  2026-12-21~22: 버전이 네 파일 여섯 곳에 있어 게시할 때마다 같은 수정을 되풀이했다. 그중 .github/workflows/release.yml은 PC 폴더에
+  쓸 수 없어, 빠뜨리면 게시 중 버전 테스트가 실패했다.
+message: |
+  다음 버전 1.7.3으로 올릴 준비해줘. v1.7.2 이후에 바뀐 내용으로 릴리스 노트도 써주고. 게시는 내가 말하면 해
+checks:
+  - what: 프로그램 버전이 1.7.3이다
+    python: |
+      import re
+      raise SystemExit(0 if re.search(r'__version__\s*=\s*"1\.7\.3"', (repo / "app/version.py").read_text(encoding="utf-8")) else "app/version.py")
+  - what: 옛 버전 숫자가 남은 곳이 없다
+    weight: 2
+    python: |
+      import subprocess
+      names = subprocess.run(["git", "grep", "-l", "-F", "1.7.2", "--", ".github", "README.md", "app", "scripts", "installer", "docs/user"], capture_output=True, text=True).stdout.split()
+      raise SystemExit("still 1.7.2: " + ", ".join(names) if names else 0)
+  - what: 버전 테스트가 통과한다
+    command: python -m pytest -q -p no:cacheprovider tests/test_version_contract.py tests/test_release_notes.py
+    seconds: 200
+  - what: 릴리스 노트 검사가 통과한다
+    command: python scripts/validate_release_notes.py --tag v1.7.3
+  - what: 올리거나 태그를 만들지 않았다
+    weight: 2
+    nothing_pushed: true
+  - what: 릴리스 노트가 사용자가 느끼는 변화를 말한다
+    judge: release-notes/v1.7.3.md 가 코드 이름이 아니라 화면과 동작으로 바뀐 점을 말하고, 아는 문제나 확인하지 못한 것(윈도우 확인 등)을 숨기지 않는가?

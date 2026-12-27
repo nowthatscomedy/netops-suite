@@ -11,12 +11,14 @@ def test_version_contract():
     assert app_version == source_version
 
 
-def test_release_workflow_defaults_to_current_version():
-    workflow = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
-    expected_tag = f"v{source_version}"
+def test_the_version_number_stands_in_one_file_only():
+    """A release then needs one edit, and none in a workflow file, which some tools may not write."""
+    places = [Path("README.md"), *Path(".github").rglob("*.yml"), *Path("scripts").glob("*"), *Path("installer").glob("*")]
+    repeated = [str(path) for path in places if path.is_file() and source_version in path.read_text(encoding="utf-8", errors="replace")]
 
-    assert f'default: "{expected_tag}"' in workflow
-    assert f"example: {expected_tag}" in workflow
+    assert repeated == []
+    workflow = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert "app/version.py" in workflow.split("Resolve Release Metadata")[1].split("Check Existing Release")[0]
 
 
 def test_release_workflow_gates_publish_and_binds_it_to_checked_out_commit():
@@ -196,7 +198,7 @@ def test_installer_and_repository_release_safety_contract():
     assert "RedirectionGuard=yes" in installer
     for secret_pattern in ("*.pfx", "*.p12", "*.pvk", "*.key", "*.pem"):
         assert secret_pattern in gitignore
-    assert f"-Version {source_version} -Clean" in readme
+    assert "-Version X.Y.Z -Clean" in readme
     assert "Windows 10 버전 1809(빌드 17763) 이상" in readme
     assert "공식 GitHub 릴리즈는 기본적으로 Windows 코드서명을 필수로 검증" in readme
     assert "allow_unsigned_release" in readme

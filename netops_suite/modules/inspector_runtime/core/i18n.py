@@ -14,7 +14,7 @@ DEFAULT_LANGUAGE = "en"
 SUPPORTED_LANGUAGES: tuple[str, ...] = ("en", "ko", "ja", "es", "pt-BR", "zh-CN")
 _LANGUAGE_INDEX = {code.casefold(): code for code in SUPPORTED_LANGUAGES}
 
-_active_language = DEFAULT_LANGUAGE
+_active_language = "ko"  # the pages that show these messages are in Korean
 _fallback_language = DEFAULT_LANGUAGE
 _locale_cache: dict[str, dict[str, Any]] = {}
 
@@ -90,8 +90,8 @@ def _resolve_key(data: dict[str, Any], key: str) -> str | None:
     return str(current)
 
 
-def t(key: str, **kwargs: object) -> str:
-    for language in (_active_language, _fallback_language, DEFAULT_LANGUAGE):
+def t(key: str, *, language: str = "", **kwargs: object) -> str:
+    for language in (language or _active_language, _fallback_language, DEFAULT_LANGUAGE):
         message = _resolve_key(_load_locale_data(language), key)
         if message is None:
             continue

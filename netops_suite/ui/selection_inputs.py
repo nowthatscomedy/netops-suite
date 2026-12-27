@@ -4,6 +4,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPen, QWheelEvent
 from PySide6.QtWidgets import QComboBox, QStyle, QStyleOptionComboBox
 
+from netops_suite.ui import tokens
+
 
 class NoWheelComboBox(QComboBox):
     """Selection input that keeps wheel scrolling on the surrounding page."""
@@ -38,9 +40,9 @@ class NoWheelComboBox(QComboBox):
         path.lineTo(center.x(), center.y() + tip_offset)
         path.lineTo(center.x() + 3.5, center.y() + vertical_offset)
 
-        color = QColor("#475467" if self.isEnabled() else "#98a2b3")
+        color = QColor(tokens.MUTED if self.isEnabled() else tokens.DISABLED)
         if self.underMouse() and self.isEnabled():
-            color = QColor("#111827")
+            color = QColor(tokens.TEXT)
         pen = QPen(color, 1.5)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)

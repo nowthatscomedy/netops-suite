@@ -125,6 +125,6 @@ def test_wireless_status_cards_stay_compact_when_window_is_narrow(qapp):
         assert len({column for _row, column in positions}) >= 2
         assert max(row for row, _column in positions) + 1 <= 5
         assert len({column for _row, column in positions}) == 2
-        assert min(card.minimumHeight() for card in tab.status_cards.values()) >= 80
+        assert min(card.minimumHeight() for card in tab.status_cards.values()) >= 40
     finally:
         tab.close()

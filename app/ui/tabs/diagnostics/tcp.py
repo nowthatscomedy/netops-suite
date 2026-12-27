@@ -3,7 +3,6 @@ from __future__ import annotations
 from threading import Event
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QGridLayout,
@@ -23,14 +22,21 @@ from app.models.result_models import TcpCheckResult
 from app.ui.common import fit_wrapped_label_height, make_empty_state, make_inline_status, set_inline_status
 from app.ui.common.disclosure import CollapsibleSection
 from app.ui.common.required import mark_missing, required_label
+from app.ui.common.table_items import natural_sort_key
+from app.ui.common.tables import align_number_headers, list_rows_as_entered, show_results
+from app.ui.common.visuals import StatusPillDelegate
+from app.ui.tabs.diagnostics.progress_feed import LIVE_LOG_LINES, ProgressFeed
 from app.utils.parser import parse_port_list, parse_target_entries
 from app.utils.validators import ValidationError
 
 
+from netops_suite.ui import tokens
 from netops_suite.ui.actions import ActionKind, make_action_button
 
 DEFAULT_TCP_COUNT = 4
 DEFAULT_TCP_TIMEOUT_MS = 1000
+
+TCP_NUMBER_COLUMNS = frozenset({2, 4, 5, 6, 7, 8, 9, 10})
 
 
 class TcpDiagnosticsMixin:
@@ -46,6 +52,8 @@ class TcpDiagnosticsMixin:
         content = QWidget()
         content.setObjectName("tcpPageContent")
         layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.tcp_scroll_area = page
         self.tcp_page_content = content
@@ -54,6 +62,7 @@ class TcpDiagnosticsMixin:
         self.tcp_input_group = group
         group.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         form = QGridLayout(group)
+        form.setContentsMargins(0, 4, 0, 4)
         form.setColumnStretch(1, 1)
         form.setHorizontalSpacing(8)
         form.setVerticalSpacing(6)
@@ -64,7 +73,7 @@ class TcpDiagnosticsMixin:
         self.tcp_targets_edit.setMinimumHeight(target_height)
         self.tcp_targets_edit.setMaximumHeight(target_height + self.tcp_targets_edit.fontMetrics().lineSpacing())
         self.tcp_targets_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.tcp_targets_edit.setPlaceholderText("DNS,8.8.8.8\nGW,192.168.0.1\n192.168.0.254")
+        self.tcp_targets_edit.setPlaceholderText("예:\nGW,192.168.0.1\n192.168.0.254")
         self.tcp_targets_edit.setToolTip(
             "한 줄에 하나씩 입력합니다. 형식: 이름,IP 또는 IP. "
             "이름은 결과표의 이름 열에 표시되며 입력한 모든 대상을 실행합니다."
@@ -74,7 +83,7 @@ class TcpDiagnosticsMixin:
         )
         self.tcp_targets_help_label.setObjectName("tcpTargetsHelpLabel")
         fit_wrapped_label_height(self.tcp_targets_help_label)
-        self.tcp_targets_help_label.setStyleSheet("color:#667085; padding:2px 2px 0 2px;")
+        self.tcp_targets_help_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.tcp_ports_edit = QLineEdit()
         self.tcp_ports_edit.setPlaceholderText("예: 22,80,443 또는 8000-8010")
         self.tcp_ports_edit.setAccessibleName("TCPing 포트 목록")
@@ -83,15 +92,15 @@ class TcpDiagnosticsMixin:
             "예: 22,80,443 또는 8000-8010. 대상 × 포트 조합별로 확인합니다."
         )
         self.tcp_ports_help_label.setObjectName("tcpPortsHelpLabel")
-        self.tcp_ports_help_label.setWordWrap(True)
-        self.tcp_ports_help_label.setStyleSheet("color:#667085; padding:2px 2px 0 2px;")
+        fit_wrapped_label_height(self.tcp_ports_help_label)
+        self.tcp_ports_help_label.setStyleSheet(f"color:{tokens.MUTED};")
         self.tcp_count_edit = QLineEdit()
         self.tcp_count_edit.setAccessibleName("TCPing 횟수")
-        self.tcp_count_edit.setPlaceholderText(str(DEFAULT_TCP_COUNT))
+        self.tcp_count_edit.setPlaceholderText(f"예: {DEFAULT_TCP_COUNT}")
         self.tcp_count_edit.setMaximumWidth(110)
         self.tcp_timeout_edit = QLineEdit()
         self.tcp_timeout_edit.setAccessibleName("TCPing 제한 시간 밀리초")
-        self.tcp_timeout_edit.setPlaceholderText(str(DEFAULT_TCP_TIMEOUT_MS))
+        self.tcp_timeout_edit.setPlaceholderText(f"예: {DEFAULT_TCP_TIMEOUT_MS}")
         self.tcp_timeout_edit.setMaximumWidth(110)
         self.tcp_continuous_check = QCheckBox("계속 실행 (-t)")
         self.tcp_continuous_hint = make_inline_status("warning", "")
@@ -142,19 +151,22 @@ class TcpDiagnosticsMixin:
             ["이름", "대상", "포트", "상태", "시도", "성공", "실패", "손실률", "최소(ms)", "평균(ms)", "최대(ms)", "최근 시각"]
         )
         self._setup_table(self.tcp_table)
+        align_number_headers(self.tcp_table, TCP_NUMBER_COLUMNS)
+        self.tcp_table.setItemDelegateForColumn(3, StatusPillDelegate(self.tcp_table))
         self._set_stretch_columns(self.tcp_table, 0, minimum_section_size=62)
-        self.tcp_table.setSortingEnabled(True)
+        list_rows_as_entered(self.tcp_table)
         self.tcp_empty_label = make_empty_state("대상과 포트를 입력하고 실행을 누르면 결과가 표시됩니다.")
-        self.tcp_empty_label.setMaximumHeight(72)
 
         self.tcp_log = self._output()
+        self.tcp_log.setMaximumBlockCount(LIVE_LOG_LINES)
+        self.tcp_feed = ProgressFeed(self._show_tcp_progress, self)
         self.tcp_log_panel = self._build_log_panel("실시간 로그", self.tcp_log)
         self.tcp_splitter = self._build_result_splitter(
             key="tcp",
             table=self.tcp_table,
             log_panel=self.tcp_log_panel,
         )
-        layout.addWidget(self.tcp_empty_label)
+        layout.addWidget(self.tcp_empty_label, 1)
         layout.addWidget(self.tcp_splitter, 1)
 
         self.tcp_start_button.clicked.connect(self.start_tcp_check)
@@ -207,8 +219,11 @@ class TcpDiagnosticsMixin:
             return
 
         self.tcp_results = []
+        endpoints = dict.fromkeys((*target, port) for target in targets for port in ports)
+        self._tcp_places = {endpoint: place for place, endpoint in enumerate(endpoints)}
         self.tcp_row_map.clear()
         self.tcp_log_lines.clear()
+        self.tcp_feed.clear()
         self.tcp_table.setRowCount(0)
         self.tcp_empty_label.setVisible(False)
         self.tcp_log.clear()
@@ -228,79 +243,74 @@ class TcpDiagnosticsMixin:
             timeout_ms,
             continuous=self.tcp_continuous_check.isChecked(),
             cancel_event=self.tcp_cancel_event,
-            on_progress=self._handle_tcp_progress,
+            on_progress=self.tcp_feed.add,
             on_result=self._finish_tcp,
             on_finished=lambda: self._set_tcp_running(False),
             on_error=self._handle_tcp_error,
         )
 
     def _handle_tcp_progress(self, event: dict) -> None:
-        result: TcpCheckResult = event["result"]
-        line = str(event.get("line", "") or "")
-        key = (result.name, result.target, result.port)
-        if line:
-            self.tcp_log.appendPlainText(line)
-            self.tcp_log_lines.setdefault(key, []).append(line)
+        self._show_tcp_progress([event])
 
-        sort_state = self._capture_sort_state(self.tcp_table)
-        if sort_state[0]:
-            self.tcp_table.setSortingEnabled(False)
+    def _show_tcp_progress(self, events: list[dict]) -> None:
+        latest: dict[tuple[str, str, int], TcpCheckResult] = {}
+        lines: list[str] = []
+        for event in events:
+            result: TcpCheckResult = event["result"]
+            key = (result.name, result.target, result.port)
+            latest[key] = result
+            line = str(event.get("line", "") or "")
+            if line:
+                lines.append(line)
+                self.tcp_log_lines.setdefault(key, []).append(line)
+        if lines:
+            self.tcp_log.appendPlainText("\n".join(lines))
 
-        row = self._find_tcp_row(key)
-        if row is None:
-            row = self.tcp_table.rowCount()
-            self.tcp_table.insertRow(row)
-            self.tcp_row_map[key] = row
-            self.tcp_empty_label.setVisible(False)
-
-        values = [
-            result.name,
-            result.target,
-            str(result.port),
-            result.status,
-            str(result.sent),
-            str(result.successful),
-            str(result.failed),
-            f"{result.packet_loss:.0f}%",
-            f"{result.min_response_ms:.2f}" if result.min_response_ms is not None else "-",
-            f"{result.response_ms:.2f}" if result.response_ms is not None else "-",
-            f"{result.max_response_ms:.2f}" if result.max_response_ms is not None else "-",
-            result.last_seen or "-",
-        ]
-        sort_values = [
-            result.name.casefold(),
-            result.target.casefold(),
-            result.port,
-            result.status.casefold(),
-            result.sent,
-            result.successful,
-            result.failed,
-            result.packet_loss,
-            self._nullable_number_sort_value(result.min_response_ms),
-            self._nullable_number_sort_value(result.response_ms),
-            self._nullable_number_sort_value(result.max_response_ms),
-            result.last_seen or "",
-        ]
-        for column, value in enumerate(values):
-            item = self._sortable_table_item(value, sort_values[column])
-            item.setToolTip(value)
-            if column == 3:
-                if result.status == "열림":
-                    item.setForeground(QColor("#1b5e20"))
-                elif result.status == "부분 응답":
-                    item.setForeground(QColor("#ef6c00"))
-                else:
-                    item.setForeground(QColor("#b71c1c"))
-            self.tcp_table.setItem(row, column, item)
-        self.tcp_row_map[key] = row
-        self._restore_sort_state(self.tcp_table, sort_state)
+        show_results(
+            self.tcp_table,
+            {key: self._tcp_cells(result) for key, result in latest.items()},
+            self._rebuild_tcp_row_map,
+            self._tcp_places,
+            number_columns=TCP_NUMBER_COLUMNS,
+        )
         self._rebuild_tcp_row_map()
-        self._update_tcp_status("info")
+        if self.tcp_row_map:
+            self.tcp_empty_label.setVisible(False)
+        if self.tcp_cancel_event is not None and self.tcp_cancel_event.is_set():
+            self._update_tcp_status("warning", final_prefix="중지 요청")
+        else:
+            self._update_tcp_status("info")
+
+    def _tcp_cells(self, result: TcpCheckResult) -> list[tuple[str, object, str | None]]:
+        if result.status == "열림":
+            color = tokens.OK
+        elif result.status == "부분 응답":
+            color = tokens.WARN
+        else:
+            color = tokens.ERROR
+
+        def time_cell(value: float | None) -> tuple[str, object, None]:
+            return ("-" if value is None else f"{value:.2f}", self._nullable_number_sort_value(value), None)
+
+        return [
+            (result.name, natural_sort_key(result.name), None),
+            (result.target, natural_sort_key(result.target), None),
+            (str(result.port), result.port, None),
+            (result.status, result.status.casefold(), color),
+            (str(result.sent), result.sent, None),
+            (str(result.successful), result.successful, None),
+            (str(result.failed), result.failed, None),
+            (f"{result.packet_loss:.0f}%", result.packet_loss, None),
+            time_cell(result.min_response_ms),
+            time_cell(result.response_ms),
+            time_cell(result.max_response_ms),
+            (result.last_seen or "-", result.last_seen or "", None),
+        ]
 
     def _finish_tcp(self, results: list[TcpCheckResult]) -> None:
         self.tcp_results = results
-        for result in results:
-            self._handle_tcp_progress({"result": result})
+        self.tcp_feed.flush()
+        self._show_tcp_progress([{"result": result} for result in results])
         self.tcp_empty_label.setVisible(not bool(results))
         if self.tcp_cancel_event is not None and self.tcp_cancel_event.is_set():
             self._update_tcp_status("warning", final_prefix="중지됨")
@@ -326,6 +336,7 @@ class TcpDiagnosticsMixin:
             self._update_tcp_status("warning", final_prefix="중지 요청")
 
     def _handle_tcp_error(self, message: str) -> None:
+        self.tcp_feed.flush()
         detail = str(message).strip() or "TCPing 실행 중 오류가 발생했습니다."
         self.tcp_empty_label.setText(
             "TCPing을 완료하지 못했습니다. 대상, 포트와 네트워크 상태를 확인한 뒤 다시 시도해 주세요."
@@ -362,25 +373,7 @@ class TcpDiagnosticsMixin:
             ),
         )
 
-    def _find_tcp_row(self, key: tuple[str, str, int]) -> int | None:
-        mapped_row = self.tcp_row_map.get(key)
-        if mapped_row is not None and self._tcp_row_matches(mapped_row, key):
-            return mapped_row
-        for row in range(self.tcp_table.rowCount()):
-            if self._tcp_row_matches(row, key):
-                return row
-        return None
-
-    def _tcp_row_matches(self, row: int, key: tuple[str, str, int]) -> bool:
-        if row < 0 or row >= self.tcp_table.rowCount():
-            return False
-        return (
-            self._cell(self.tcp_table, row, 0) == key[0]
-            and self._cell(self.tcp_table, row, 1) == key[1]
-            and self._cell(self.tcp_table, row, 2) == str(key[2])
-        )
-
-    def _rebuild_tcp_row_map(self) -> None:
+    def _rebuild_tcp_row_map(self) -> dict[tuple[str, str, int], int]:
         self.tcp_row_map.clear()
         for row in range(self.tcp_table.rowCount()):
             name = self._cell(self.tcp_table, row, 0)
@@ -392,3 +385,4 @@ class TcpDiagnosticsMixin:
                 continue
             if name or target:
                 self.tcp_row_map[(name, target, port)] = row
+        return self.tcp_row_map

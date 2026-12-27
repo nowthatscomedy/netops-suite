@@ -55,13 +55,13 @@ class FtpProfileDialog(QDialog):
         self.host_edit.setPlaceholderText("예: 192.168.0.10 또는 ftp.example.com")
 
         self.port_edit = QLineEdit(str(profile.port if profile else default_ftp_port(protocol)))
-        self.port_edit.setPlaceholderText(str(default_ftp_port(protocol)))
+        self.port_edit.setPlaceholderText(f"예: {default_ftp_port(protocol)}")
 
         self.username_edit = QLineEdit(profile.username if profile else "")
         self.username_edit.setPlaceholderText("예: operator")
 
         self.remote_path_edit = QLineEdit(profile.remote_path if profile else "/")
-        self.remote_path_edit.setPlaceholderText("예: /upload")
+        self.remote_path_edit.setPlaceholderText("예: / 또는 /upload")
 
         self.passive_check = QCheckBox("패시브 모드")
         self.passive_check.setChecked(profile.passive_mode if profile else True)
@@ -116,14 +116,14 @@ class FtpProfileDialog(QDialog):
 
         current_text = self.port_edit.text().strip()
         if not current_text:
-            self.port_edit.setPlaceholderText(str(default_ftp_port(protocol)))
+            self.port_edit.setPlaceholderText(f"예: {default_ftp_port(protocol)}")
             return
 
         previous_protocol = self._initial_profile.protocol if self._initial_profile else "ftp"
         previous_default = default_ftp_port(previous_protocol)
         if current_text == str(previous_default):
             self.port_edit.setText(str(default_ftp_port(protocol)))
-        self.port_edit.setPlaceholderText(str(default_ftp_port(protocol)))
+        self.port_edit.setPlaceholderText(f"예: {default_ftp_port(protocol)}")
 
     def _handle_accept(self) -> None:
         if not check_required(self, self._required_fields(), self.required_legend):

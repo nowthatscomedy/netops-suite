@@ -33,14 +33,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "bce6a20e13e026a9f69b0e72d38a771a17f8f1f96de99e294864486690d4bcbe",
+      "png_sha256": "dbb2f09ff9b21a41e1b339a54cdd27325906633213905db0db68b7a529cbbeb4",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "8a9ba11805e69fe6caaf495e5d1cc5901a9417a785a61dd9f5e47d793a47931a",
+        "value": "66b244ec0c35e6336f4713f95673b0967fc8de432d4986ea6aad4db11dea7f5e",
         "contract_sha256": "28102dc753364702ae7ec90db2abdbfd67eaeb234c2fe000d1f539342640be49",
-        "handler_sha256": "f252e598254c99caf6f7d8440936790fb33dd97be10dae5aa468d95f94f8acca",
-        "sources_sha256": "04ebc64bd41b134e3379aa7cb795278188371044165d28dfab61db0c26033a98",
+        "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
+        "sources_sha256": "19148365fe88bbdd41337bbfc80b5417ffec793d8474049af863b3e3ec170aee",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -48,7 +48,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -68,7 +68,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_guide_overview",
@@ -106,28 +106,28 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/interface_tab.py",
-            "size": 35940,
-            "sha256": "44f190c49bb23622379df983b3b921d673980f38e8e6883f2f084f022c8d820e"
+            "size": 36127,
+            "sha256": "fa9b4d2cae14f7330a89bc6b77f1f4e981d344a15199ad562b347fef1231bac0"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -171,13 +171,13 @@
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -226,14 +226,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "a1baf4f47d3692edac37db069b9cb6772c6d9ef6a5eaf015121cc40a6a78fca4",
+      "png_sha256": "547ea8ecfd158b15a0bcd28258432a8d0dd8f535d78fbf32706e9d96952729eb",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "3d9f9225385bd8d9836bdea34bb98e92f52cc71b4427bb05e97b85e68c163f1d",
+        "value": "1f10c0e6218788590128d41845e3ee06481347563ef6878216275eb0d5f570ae",
         "contract_sha256": "388101f3149abcc937642bbcb3d8949b8ad77d187f62dd1311529f44624c8670",
-        "handler_sha256": "f252e598254c99caf6f7d8440936790fb33dd97be10dae5aa468d95f94f8acca",
-        "sources_sha256": "be8c90ed8ee3bef5333722868740814ade8459d1afdbffbcbf9b298494910df2",
+        "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
+        "sources_sha256": "7677444648c0fa6718030b8feb05f879da7bfd690681e81b20b569d4db9128ec",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -241,7 +241,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -261,7 +261,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_guide_overview",
@@ -302,38 +302,38 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/diagnostics/core.py",
-            "size": 58391,
-            "sha256": "a14200596e84bf457dbc28fd26e03ef83e56892113a2bbd2661a2e61ba5e42ec"
+            "size": 57094,
+            "sha256": "377fea35a44c81714519ea7148b245595811a41422d2d35ed8af8d8199b63523"
           },
           {
             "path": "app/ui/tabs/diagnostics/ping.py",
-            "size": 16422,
-            "sha256": "15075e7be871af240ab6cda0b056d7ebd3b63793720f2d8106b6520668ae738a"
+            "size": 16382,
+            "sha256": "82d6065074e9e2b5c80fe43b254452021ae540501ae2a76b0a75ec535d36f148"
           },
           {
             "path": "app/ui/tabs/diagnostics_tab.py",
-            "size": 81,
-            "sha256": "e4d56a4221f4fe0fe7ac3f6970ba016af65dc86fbe2c600141ca8e14c2dcc009"
+            "size": 79,
+            "sha256": "af8c69718ca9a5da800326c8bfa8c7260e282f4b9b96cbf41008cbf33845e4c4"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -377,13 +377,13 @@
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -431,14 +431,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "32e260caac762a9e00eb9e5a8b721ceddf1bb1d1eec5e2c496ed089379086658",
+      "png_sha256": "75062775ce11b708be71f855d2366ff7b9b37ffefcf94ad180262fbe86e1d018",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "4c9bc6398da812556bc8f5b5f8c2e0395352f9e55761a3b457f7f13047a0fbac",
+        "value": "41e14771e07cb8c849aaa24d25f52c1789c4c1fda0297288bbadbfa06f23a590",
         "contract_sha256": "bc5d527095c6c726a5c385ca1328a8cba381eacb427b32e3a9cc7b1413e1d52e",
-        "handler_sha256": "f252e598254c99caf6f7d8440936790fb33dd97be10dae5aa468d95f94f8acca",
-        "sources_sha256": "3795104c26bc0a3918bdf01b5ec218463c2746af0b14ae2c59ffca5125f3c899",
+        "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
+        "sources_sha256": "4778d2dc7b8c42dd32862f62227b6d38ac169977a23c7bbbfd02421e09b3e8f4",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -446,7 +446,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -466,7 +466,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_guide_overview",
@@ -505,28 +505,28 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/wireless_tab.py",
-            "size": 52465,
-            "sha256": "17a0015bc3eea51c62e7a7c144e017dfe4e2c771921deff0dfa7ea25511c3251"
+            "size": 53152,
+            "sha256": "e13e737832ff4a9fba424adb7cc5c2b4f36aeeaac2a46029e75fe7a7c8d57903"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -570,13 +570,13 @@
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -623,14 +623,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "a30efde6693244330e24c0f7baf0493a1dc65ff76b54fa519f07ff7a1655b917",
+      "png_sha256": "64bb37741bcbc0a8df127e8840fe8ba4d4252aea0f94a59e45519f90a140867e",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "087a088d261ec0fe73120243f254310da237b5b6bd647da306b8435767adf8e1",
+        "value": "3da04662446db29c6e02a8eb834db3067db39cf7205f61a1f59d04c0f33d8489",
         "contract_sha256": "dba6c52901a70cfa06450c59f649d6aa1613d0473012c8f97c10615883b387a7",
-        "handler_sha256": "64e2992594a9f5bdf2f2c55b1382320f40ec28d5129a87b46154c788ff98c4c8",
-        "sources_sha256": "a57ed93a77b0c5881626cc303dfe63241a24dde1d9eea01ceb6b8af426edd882",
+        "handler_sha256": "c32e29d9d96822a200566110273042583d35191271035e47a1f06af0da30b136",
+        "sources_sha256": "78c1c393bc049da9368fbba917ccd4b67fe1075d00befeea9487a6de9adacf75",
         "capture_handler": {
           "name": "wireless_expanded",
           "source": "qa/offscreen/harness.py",
@@ -638,7 +638,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -658,7 +658,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_wireless_expanded",
@@ -696,23 +696,23 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/tabs/wireless_tab.py",
-            "size": 52465,
-            "sha256": "17a0015bc3eea51c62e7a7c144e017dfe4e2c771921deff0dfa7ea25511c3251"
+            "size": 53152,
+            "sha256": "e13e737832ff4a9fba424adb7cc5c2b4f36aeeaac2a46029e75fe7a7c8d57903"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -756,13 +756,13 @@
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -802,20 +802,20 @@
         "Wi-Fi 상세 transmit_rate 제목·값 영역 비중첩",
         "Wi-Fi 상태 카드 영역 비중첩",
         "Wi-Fi 상세 정보 영역 비중첩",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 97×19, 가시 97×19)",
+        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 99×19, 가시 99×19)",
         "조작부 전체 높이 및 클릭 영역: 현재 연결 자동 새로고침 주기(초) (위젯 58×33, 가시 58×33)",
-        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 781×30, 가시 781×30)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 797×30, 가시 797×30)",
         "조작부 전체 높이 및 클릭 영역: 대역 필터 (위젯 97×30, 가시 97×30)",
         "조작부 전체 높이 및 클릭 영역: 보안 필터 (위젯 98×30, 가시 98×30)",
         "조작부 전체 높이 및 클릭 영역: 주변 AP 정렬 (위젯 174×30, 가시 174×30)",
-        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 105×19, 가시 105×19)",
-        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 52×32, 가시 52×32)",
-        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 107×19, 가시 107×19)",
+        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 57×32, 가시 57×32)",
+        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 75×19, 가시 75×19)",
         "조작부 전체 높이 및 클릭 영역: 주변 AP 자동 스캔 주기(초) (위젯 65×33, 가시 65×33)",
-        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 91×33, 가시 91×33)",
+        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 98×33, 가시 98×33)",
         "Wi-Fi 연결 변화 로그 viewport 최소 120px (실제 190px)",
         "Wi-Fi 로그 마지막 항목까지 스크롤 접근",
-        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 240px)",
+        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 242px)",
         "Wi-Fi AP 표 마지막 행·열까지 스크롤 접근",
         "Wi-Fi 반복 펼치기 후 현재 연결 값 보존",
         "Wi-Fi 1회 접기",
@@ -852,20 +852,20 @@
         "Wi-Fi 상세 transmit_rate 제목·값 영역 비중첩",
         "Wi-Fi 상태 카드 영역 비중첩",
         "Wi-Fi 상세 정보 영역 비중첩",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 97×19, 가시 97×19)",
+        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 99×19, 가시 99×19)",
         "조작부 전체 높이 및 클릭 영역: 현재 연결 자동 새로고침 주기(초) (위젯 58×33, 가시 58×33)",
-        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 781×30, 가시 781×30)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 797×30, 가시 797×30)",
         "조작부 전체 높이 및 클릭 영역: 대역 필터 (위젯 97×30, 가시 97×30)",
         "조작부 전체 높이 및 클릭 영역: 보안 필터 (위젯 98×30, 가시 98×30)",
         "조작부 전체 높이 및 클릭 영역: 주변 AP 정렬 (위젯 174×30, 가시 174×30)",
-        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 105×19, 가시 105×19)",
-        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 52×32, 가시 52×32)",
-        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 107×19, 가시 107×19)",
+        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 57×32, 가시 57×32)",
+        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 75×19, 가시 75×19)",
         "조작부 전체 높이 및 클릭 영역: 주변 AP 자동 스캔 주기(초) (위젯 65×33, 가시 65×33)",
-        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 91×33, 가시 91×33)",
+        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 98×33, 가시 98×33)",
         "Wi-Fi 연결 변화 로그 viewport 최소 120px (실제 190px)",
         "Wi-Fi 로그 마지막 항목까지 스크롤 접근",
-        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 240px)",
+        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 242px)",
         "Wi-Fi AP 표 마지막 행·열까지 스크롤 접근",
         "Wi-Fi 반복 펼치기 후 현재 연결 값 보존",
         "Wi-Fi 2회 접기",
@@ -902,20 +902,20 @@
         "Wi-Fi 상세 transmit_rate 제목·값 영역 비중첩",
         "Wi-Fi 상태 카드 영역 비중첩",
         "Wi-Fi 상세 정보 영역 비중첩",
-        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 97×19, 가시 97×19)",
+        "조작부 전체 높이 및 클릭 영역: 자동 새로고침 (위젯 99×19, 가시 99×19)",
         "조작부 전체 높이 및 클릭 영역: 현재 연결 자동 새로고침 주기(초) (위젯 58×33, 가시 58×33)",
-        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 781×30, 가시 781×30)",
+        "조작부 전체 높이 및 클릭 영역: 주변 AP 검색 (위젯 797×30, 가시 797×30)",
         "조작부 전체 높이 및 클릭 영역: 대역 필터 (위젯 97×30, 가시 97×30)",
         "조작부 전체 높이 및 클릭 영역: 보안 필터 (위젯 98×30, 가시 98×30)",
         "조작부 전체 높이 및 클릭 영역: 주변 AP 정렬 (위젯 174×30, 가시 174×30)",
-        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 105×19, 가시 105×19)",
-        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 52×32, 가시 52×32)",
-        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 73×19, 가시 73×19)",
+        "조작부 전체 높이 및 클릭 영역: 현재 연결 AP만 (위젯 107×19, 가시 107×19)",
+        "조작부 전체 높이 및 클릭 영역: 컬럼 (위젯 57×32, 가시 57×32)",
+        "조작부 전체 높이 및 클릭 영역: 자동 스캔 (위젯 75×19, 가시 75×19)",
         "조작부 전체 높이 및 클릭 영역: 주변 AP 자동 스캔 주기(초) (위젯 65×33, 가시 65×33)",
-        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 91×33, 가시 91×33)",
+        "조작부 전체 높이 및 클릭 영역: OUI 갱신 (위젯 98×33, 가시 98×33)",
         "Wi-Fi 연결 변화 로그 viewport 최소 120px (실제 190px)",
         "Wi-Fi 로그 마지막 항목까지 스크롤 접근",
-        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 240px)",
+        "Wi-Fi 주변 AP 표 viewport 최소 180px (실제 242px)",
         "Wi-Fi AP 표 마지막 행·열까지 스크롤 접근",
         "Wi-Fi 반복 펼치기 후 현재 연결 값 보존",
         "Wi-Fi 작업영역 가로 잘림 없음",
@@ -963,14 +963,14 @@
         "assets/icons/lucide/book-open.svg",
         "assets/icons/lucide/server.svg"
       ],
-      "png_sha256": "8eb63a371e22f21307431876b1404d52aa0591dd42d0aa76be828d9a3c9da366",
+      "png_sha256": "7abed9d871835e93da61d4eea01834e8faa254049dcffcd5016539076efa8b01",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "27449c0959cede13f30e20db69db3a899e7e67d7a336860a619a0a3b1855463e",
+        "value": "77aa0cfe82fe9739efa8f16602d92e27203ca8232bb0e3ace42a537beaeff785",
         "contract_sha256": "ab21d9e8616f66b8b99ed6b02753b9fb1f68c34d9fd605aac6267704ccebd989",
-        "handler_sha256": "f252e598254c99caf6f7d8440936790fb33dd97be10dae5aa468d95f94f8acca",
-        "sources_sha256": "29d32502fd2a6b832223a07bb412bb7da7c5ef92e29aaf3d85b10498eb09fd1a",
+        "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
+        "sources_sha256": "5391eb8986aaf565749e5d5f093e1ba632135fc3a0d5845bfdbd0ab1b224b4b1",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -978,7 +978,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -998,7 +998,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_guide_overview",
@@ -1041,28 +1041,28 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 111627,
-            "sha256": "a059a6ba6e2de993acf7722410c6a7273c4c7cc1058fac3873dcfff01f459754"
+            "size": 110084,
+            "sha256": "e101ab3212fe493dfa98d5e70eb198ce430f735a401dc75d9013aecef0dbf08f"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -1116,13 +1116,13 @@
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -1161,14 +1161,14 @@
         "netops_suite/modules/inspector/service.py",
         "netops_suite/modules/inspector_runtime/core/command_patterns.py"
       ],
-      "png_sha256": "1ac1c6424cd9aecf13a27f83f1d97c1057b516bdfa6e746a5a1c4ec07d558d00",
+      "png_sha256": "2b4d4b3f131f8631ca4f40fdfe68fce550694cf6206a3d49921d1baffddf9163",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "5c1bc4f75711a3539f6865a8dcede6892668944fccd78345bc08252c2e4259db",
+        "value": "1355aec9bcc8ade097e2fc2315e32cd42016ea7228d4cff8bad68898da2fb3e8",
         "contract_sha256": "dd8fd8ba67eb5660d4f57b20cd3aced0b293d41b4dac24f9496ebf07636846a7",
-        "handler_sha256": "2ca34b5dbe14e1a78e305174e4a6334313ec3fea93ecea80ce4fd0461b72bb55",
-        "sources_sha256": "d89972622492b92206114c48f70e337884e479d37a090010fb744e8e79e4c057",
+        "handler_sha256": "7e6516bc4f30c6b6398938c94e95788f41dcf6cba6eaadd669ad2a6d9e55e38b",
+        "sources_sha256": "68f9ba3751c60715735b45da96af60e9742be6c678073e6214931fd50228c418",
         "capture_handler": {
           "name": "inspector_custom_commands",
           "source": "qa/offscreen/harness.py",
@@ -1176,7 +1176,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -1196,7 +1196,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_inspector_custom_commands",
@@ -1224,28 +1224,28 @@
         "source_files": [
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 111627,
-            "sha256": "a059a6ba6e2de993acf7722410c6a7273c4c7cc1058fac3873dcfff01f459754"
+            "size": 110084,
+            "sha256": "e101ab3212fe493dfa98d5e70eb198ce430f735a401dc75d9013aecef0dbf08f"
           },
           {
             "path": "netops_suite/modules/inspector/service.py",
-            "size": 75812,
-            "sha256": "ec5bc2f01cc6a176a0f58f0a70986fe4b3f0ae0c13c51cc614399e0eed563194"
+            "size": 75904,
+            "sha256": "b05c219956746eccb5038f1e4ebf81f065e474756b32449a501ef26c872e9559"
           },
           {
             "path": "netops_suite/modules/inspector_runtime/core/command_patterns.py",
-            "size": 9454,
-            "sha256": "c95531a2a9e6d12ae69b812374f7318bfd3c23205b921e5eeef270790c73607b"
+            "size": 9418,
+            "sha256": "7efaa1be8d14b00ae74516f439374e9617898986ed7e0b4cd23c632666128fb7"
           }
         ]
       },
@@ -1263,10 +1263,10 @@
         "미리보기 대상 장비 표시",
         "조작부 전체 높이 및 클릭 영역: 직접 입력 (위젯 73×19, 가시 73×19)",
         "조작부 전체 높이 및 클릭 영역: 명령 파일 (위젯 73×19, 가시 73×19)",
-        "조작부 전체 높이 및 클릭 영역: 실행할 명령 (위젯 913×104, 가시 913×104)",
-        "조작부 전체 높이 및 클릭 영역: 실행 미리보기 (위젯 913×84, 가시 913×82)",
-        "조작부 전체 높이 및 클릭 영역: 먼저 검증 (위젯 72×32, 가시 72×32)",
-        "조작부 전체 높이 및 클릭 영역: 실행 (위젯 67×32, 가시 67×32)",
+        "조작부 전체 높이 및 클릭 영역: 실행할 명령 (위젯 929×104, 가시 929×104)",
+        "조작부 전체 높이 및 클릭 영역: 실행 미리보기 (위젯 929×84, 가시 929×84)",
+        "조작부 전체 높이 및 클릭 영역: 먼저 검증 (위젯 76×30, 가시 76×30)",
+        "조작부 전체 높이 및 클릭 영역: 실행 (위젯 71×30, 가시 71×30)",
         "사용자 명령 영역 가로 잘림 없음",
         "사용자 명령 검증 후 창 크기 유지",
         "가이드 캡처 objectName 표시: pageHeader",
@@ -1298,14 +1298,14 @@
         "netops_suite/modules/inspector/backup_compare.py",
         "netops_suite/modules/inspector/service.py"
       ],
-      "png_sha256": "be9ebafa2cbe7b8229a03823a56c56dcc0460ea13c7672eee7184faabd9bbc43",
+      "png_sha256": "5466668090e710db9c2feae46542417e2c933e4d118788e028a52d21d01ed84a",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "8af4b346e9319756fd17a6debc49fde71b28a58a416626800c4f13d9aa60073b",
+        "value": "111ee3fa0bc71b80983bf8304602e6db9ac4b439e3f4a58856e6a8070637a661",
         "contract_sha256": "334aac2f7fa6fa398a08ec57b77853d6d876be48b7e80211df8650e96daa7814",
-        "handler_sha256": "f62d965118b5948eec142f531553b730af4ef7e1fddd2e0b6ac0666c1bd6bab3",
-        "sources_sha256": "36f9e635d6f5ba216d432084c43cb01a391f75ded2fce769651055a895f07ef0",
+        "handler_sha256": "8feca1d95cb3c177a3f26ced07a20ebc6a3d2998bca2eba4c98fc2c18e184412",
+        "sources_sha256": "fa3df847ee83258c167b203a252bdf65cfd55a82a383282c849b98197a065533",
         "capture_handler": {
           "name": "inspector_run_results",
           "source": "qa/offscreen/harness.py",
@@ -1313,7 +1313,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -1333,11 +1333,11 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_inspector_run_results",
-              "sha256": "33b579e0da1d51279a1cbd818d786d1fee982dd6e034378ecafbb718c8cf31b2"
+              "sha256": "5b415f43c85fc3029bc3765c8f6d195ef5deb41caee7540b0dd9171c519178d0"
             }
           ]
         },
@@ -1363,28 +1363,28 @@
         "source_files": [
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/inspector_tab.py",
-            "size": 111627,
-            "sha256": "a059a6ba6e2de993acf7722410c6a7273c4c7cc1058fac3873dcfff01f459754"
+            "size": 110084,
+            "sha256": "e101ab3212fe493dfa98d5e70eb198ce430f735a401dc75d9013aecef0dbf08f"
           },
           {
             "path": "netops_suite/modules/inspector/backup_compare.py",
-            "size": 4441,
-            "sha256": "5e7b7c8defaf49e6f274aca1c8b3cece15e70e27fb329430d0ef751081e8b19e"
+            "size": 5533,
+            "sha256": "5ee02d6c0800e1b9df761ddfb123b991e2c185a0048e3d33e4d725e9f692fc1a"
           },
           {
             "path": "netops_suite/modules/inspector/service.py",
-            "size": 75812,
-            "sha256": "ec5bc2f01cc6a176a0f58f0a70986fe4b3f0ae0c13c51cc614399e0eed563194"
+            "size": 75904,
+            "sha256": "b05c219956746eccb5038f1e4ebf81f065e474756b32449a501ef26c872e9559"
           }
         ]
       },
@@ -1396,9 +1396,9 @@
         "실패 장비를 표 맨 위에 표시",
         "실패한 장비만 다시 실행 버튼",
         "변경된 장비를 고르면 변경 내용 보기 활성",
-        "조작부 전체 높이 및 클릭 영역: inspectorRetryFailedButton (위젯 160×32, 가시 160×32)",
-        "조작부 전체 높이 및 클릭 영역: inspectorBackupDiffButton (위젯 97×32, 가시 97×32)",
-        "조작부 전체 높이 및 클릭 영역: 장비별 실행 결과 (위젯 1008×176, 가시 1008×176)",
+        "조작부 전체 높이 및 클릭 영역: inspectorRetryFailedButton (위젯 173×30, 가시 173×30)",
+        "조작부 전체 높이 및 클릭 영역: inspectorBackupDiffButton (위젯 103×30, 가시 103×30)",
+        "조작부 전체 높이 및 클릭 영역: 장비별 실행 결과 (위젯 1024×196, 가시 1024×196)",
         "가이드 캡처 objectName 표시: pageHeader",
         "가이드 캡처 objectName 표시: inspectorProgressBar",
         "가이드 캡처 objectName 표시: inspectorSummaryLabel",
@@ -1427,14 +1427,14 @@
         "app/ui/common/theme.py",
         "netops_suite/ui/actions.py"
       ],
-      "png_sha256": "7a722f4e11b45a0e79acb6cd68a3fd658ba5356166902b694c00c6c86f1416a7",
+      "png_sha256": "17ec6bbb2f004290bc239e243c36ab98706897eec53826603096f4dce0522fb6",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "fc2510399c3ae7c3b7c6f38c805efcdaba2afc129824cda298d472d6c6c58861",
+        "value": "60a2b3aeddd19b9b942054a50da3b6d6c6c0184df433ce50e0fed800db968712",
         "contract_sha256": "c194a05f1ef2a018c0740d9e777d9b7ce3bb6e851eb1fc1fe12c88809c399502",
-        "handler_sha256": "b78e1e7b0dff97bf1c925089f63bec495956083d97a7617159bacc7050b36565",
-        "sources_sha256": "a23c93b40d2d34623890a25529d4de6350b155eb762b4d6c9c28e644b91fcb64",
+        "handler_sha256": "49ba7cbf17eae2819605bce6913d15cdbd7863e6d25e455b0263cd3b52d9021c",
+        "sources_sha256": "cf8f8b57330c7ea6bd2f9b51d4194e466a0770e272cf7d844c066c5a9b81cc71",
         "capture_handler": {
           "name": "inspector_inventory_editor",
           "source": "qa/offscreen/harness.py",
@@ -1442,7 +1442,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -1462,7 +1462,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_inspector_inventory_editor",
@@ -1489,23 +1489,23 @@
         "source_files": [
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/dialogs/inventory_editor_dialog.py",
-            "size": 25134,
-            "sha256": "1e930704b566b40a6c6dacb593654a46e75543021f087523a70f3e32fb5b49d4"
+            "size": 26006,
+            "sha256": "6a9f3037b91e7aa87711aa0dce067535b2cd0b2744dde947178ef97bc4e2e2db"
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           }
         ]
       },
@@ -1514,9 +1514,9 @@
         "IP 목록 붙여넣기로 행 자동 추가",
         "새 행은 위 행의 장비 종류를 따름",
         "잘못된 IP 즉시 표시",
-        "조작부 전체 높이 및 클릭 영역: 행 추가 (위젯 81×32, 가시 81×32)",
-        "조작부 전체 높이 및 클릭 영역: inventoryEditorSaveButton (위젯 94×32, 가시 94×32)",
-        "조작부 전체 높이 및 클릭 영역: inventoryEditorTable (위젯 1248×591, 가시 1248×591)",
+        "조작부 전체 높이 및 클릭 영역: 행 추가 (위젯 87×30, 가시 87×30)",
+        "조작부 전체 높이 및 클릭 영역: inventoryEditorSaveButton (위젯 100×30, 가시 100×30)",
+        "조작부 전체 높이 및 클릭 영역: inventoryEditorTable (위젯 1248×597, 가시 1248×597)",
         "가이드 캡처 objectName 표시: inventoryEditorTable",
         "가이드 캡처 objectName 표시: inventoryEditorStatus",
         "가이드 캡처 objectName 표시: inventoryEditorSaveButton",
@@ -1549,14 +1549,14 @@
         "app/ui/common/disclosure.py",
         "netops_suite/modules/inspector/extraction_suggest.py"
       ],
-      "png_sha256": "690a18af3d874421df88f8b6a7b2eb825ce2ee0f03d579e29df707169b91e105",
+      "png_sha256": "47918b11849e4f9e88997f34612928eaf2f219fe8972f4651c2d613cb5756f0c",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "1c2dbdd860ec9262397377dd003275747bb156b31fe01fe5a48517e3dfe056df",
+        "value": "04eb015d6bce933464181b49bc897462271ce38689d8ed1bb16ec94163a3f83a",
         "contract_sha256": "6c720423406a3323689c4219416c490053fb68f26bff97a4e5e7d8d0eaf8851e",
-        "handler_sha256": "b2490021b5b0a614df1e9ce8bfc2b909a1c17ef9f0ba71ffa12f7d5255553dc4",
-        "sources_sha256": "ef7d7f6a78444cc0e086112d92ee557efcb5351a243e7a0fc12d2783908c373e",
+        "handler_sha256": "f9bc0ab22d74342bb5fbb3cd219695bc463d4ddcb79fc9313902bc41ea844fe8",
+        "sources_sha256": "96a71f7f69a50062e800b1bb6b027cb5b1bb9eabdf0443bfb49879bb23c8e6a7",
         "capture_handler": {
           "name": "inspector_profile_trial",
           "source": "qa/offscreen/harness.py",
@@ -1564,7 +1564,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -1584,7 +1584,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_inspector_profile_trial",
@@ -1617,43 +1617,43 @@
         "source_files": [
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/dialogs/inspector_profile_dialog.py",
-            "size": 95625,
-            "sha256": "15693b9cedcb63a486fa1e3543618a7a47d4dbca437eb1c5724fcbe83963117b"
+            "size": 95296,
+            "sha256": "87104f1d7e3f066c54c69db2cc11dd80c3ddfa550f1dca8ac3b2f7f088d57202"
           },
           {
             "path": "netops_suite/modules/inspector/extraction_suggest.py",
-            "size": 10547,
-            "sha256": "4340ac779f78394f6a62e12d72fdb08733dc96d191ca4074eb90802b982ea78b"
+            "size": 10008,
+            "sha256": "88baa4fb87ae2bd8bb23385e02b419ae332e7a6737cfce504fa6bb82049c9bfe"
           },
           {
             "path": "netops_suite/modules/inspector/service.py",
-            "size": 75812,
-            "sha256": "ec5bc2f01cc6a176a0f58f0a70986fe4b3f0ae0c13c51cc614399e0eed563194"
+            "size": 75904,
+            "sha256": "b05c219956746eccb5038f1e4ebf81f065e474756b32449a501ef26c872e9559"
           },
           {
             "path": "netops_suite/modules/inspector_runtime/core/ssh_diagnostics.py",
-            "size": 10190,
-            "sha256": "d0f654878b1578e287cd6cc40723712f72c67d88b8f6c0bd3c2ced1a417fc892"
+            "size": 10385,
+            "sha256": "690f86a91e2182190be2a333d84da0066df7bd98719a9ce70225fcbbadfad3cd"
           },
           {
             "path": "netops_suite/modules/inspector_runtime/vendors/base.py",
-            "size": 13438,
-            "sha256": "0477c2bbde09ff26ad91734ee9deedbed18b8680a2ea0bb5afc6483e2fcc3908"
+            "size": 16064,
+            "sha256": "78f41d39ae59744c35eb52dea1bb4c1bb5dc1113679f34b71952182e4c2df078"
           }
         ]
       },
@@ -1663,9 +1663,9 @@
         "장비 시험 결과에 Excel 컬럼 값 표시",
         "장비 시험 비밀번호 가림",
         "조작부 전체 높이 및 클릭 영역: profileTrialIpEdit (위젯 1131×30, 가시 1131×30)",
-        "조작부 전체 높이 및 클릭 영역: profileTrialProbeButton (위젯 100×32, 가시 100×32)",
-        "조작부 전체 높이 및 클릭 영역: profileTrialRunButton (위젯 72×32, 가시 72×32)",
-        "조작부 전체 높이 및 클릭 영역: 장비 시험 결과 (위젯 490×285, 가시 490×285)",
+        "조작부 전체 높이 및 클릭 영역: profileTrialProbeButton (위젯 106×30, 가시 106×30)",
+        "조작부 전체 높이 및 클릭 영역: profileTrialRunButton (위젯 76×30, 가시 76×30)",
+        "조작부 전체 높이 및 클릭 영역: 장비 시험 결과 (위젯 488×294, 가시 488×294)",
         "가이드 캡처 objectName 표시: profileTrialTab",
         "가이드 캡처 objectName 표시: profileTrialIpEdit",
         "가이드 캡처 objectName 표시: profileTrialRunButton",
@@ -1696,14 +1696,14 @@
         "app/ui/common/disclosure.py",
         "netops_suite/modules/inspector/extraction_suggest.py"
       ],
-      "png_sha256": "6e3d87726fdb6d6586b0a8d7efeac2af5f6bf781a94af875086e764da1e6925a",
+      "png_sha256": "128ef148d85a86dcfe8091c5e6bd128a356cfac0a1fb3cc21bfd866c10343f85",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "5a28f42c43eb800cc1135df0660d35ab7bceb5fcece1e64777d6f17f10fa5441",
+        "value": "460e39b68d41f07e8a93d40dc7bb102a4155e8614d52295bb398068af1b26ad2",
         "contract_sha256": "b9174d7bda373357f46e580eb16e6db8fbbd1a07302866d3d005abf9701cbcec",
-        "handler_sha256": "4d6f045b9163000467c079f48eaa08ac900d1b1930edfe479ce6e290d07128ff",
-        "sources_sha256": "02883b466c26b093834c029da441a53a100019e9810a008526ec3c87a0d39302",
+        "handler_sha256": "614acd67d417680962a963cc08d4d15207340b013f6549d31d0d26cc77bc1631",
+        "sources_sha256": "42bae3bb48eeb2a77d82fbaa8ea2fdbfa3797d72c17ba9e89f66cb2884b517a0",
         "capture_handler": {
           "name": "inspector_profile_columns",
           "source": "qa/offscreen/harness.py",
@@ -1711,7 +1711,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -1731,11 +1731,11 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_inspector_profile_columns",
-              "sha256": "1b23f8bfd5ad136192c9546cb02b9ba1d14c131363eb18acef85f71acf2996cd"
+              "sha256": "71cdb697d4725c0d5d5690e08346bd9a82b8c9a2c20194ae79e2e04a9dfb264b"
             }
           ]
         },
@@ -1760,28 +1760,28 @@
         "source_files": [
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/dialogs/inspector_profile_dialog.py",
-            "size": 95625,
-            "sha256": "15693b9cedcb63a486fa1e3543618a7a47d4dbca437eb1c5724fcbe83963117b"
+            "size": 95296,
+            "sha256": "87104f1d7e3f066c54c69db2cc11dd80c3ddfa550f1dca8ac3b2f7f088d57202"
           },
           {
             "path": "netops_suite/modules/inspector/extraction_suggest.py",
-            "size": 10547,
-            "sha256": "4340ac779f78394f6a62e12d72fdb08733dc96d191ca4074eb90802b982ea78b"
+            "size": 10008,
+            "sha256": "88baa4fb87ae2bd8bb23385e02b419ae332e7a6737cfce504fa6bb82049c9bfe"
           }
         ]
       },
@@ -1792,8 +1792,8 @@
         "드래그한 값으로 추출 규칙 자동 생성",
         "추출 규칙 세부 설정은 기본으로 접힘",
         "다음 단계 안내",
-        "조작부 전체 높이 및 클릭 영역: 명령 출력에서 값 고르기 (위젯 874×391, 가시 874×391)",
-        "조작부 전체 높이 및 클릭 영역: profileColumnPickButton (위젯 156×32, 가시 156×32)",
+        "조작부 전체 높이 및 클릭 영역: 명령 출력에서 값 고르기 (위젯 874×406, 가시 874×406)",
+        "조작부 전체 높이 및 클릭 영역: profileColumnPickButton (위젯 167×30, 가시 167×30)",
         "조작부 전체 높이 및 클릭 영역: 메모리(KB) (위젯 786×30, 가시 786×30)",
         "가이드 캡처 objectName 표시: profileColumnTab",
         "가이드 캡처 objectName 표시: profileColumnOutputView",
@@ -1836,14 +1836,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "1fc3ac01f352f28618b05f39c9c51f190c737eba1fa56ba23662c4afee434298",
+      "png_sha256": "6d089350b2108a7b8a8f97d04723e0df1259490f60a152421f4040e4291bbb28",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "af1b129591ce95e2703779c84560adbca99165da7c275b637bf7dd7a6b9c9628",
+        "value": "d63bbb544756d6e55ddaed4861e2db19bd3e4386273b89df1d58d577fde848f7",
         "contract_sha256": "28e2ab76d4fd3f5292572ae4a801c59131e79e58c0b93bf77a47448306f85485",
-        "handler_sha256": "f252e598254c99caf6f7d8440936790fb33dd97be10dae5aa468d95f94f8acca",
-        "sources_sha256": "74ef903798c339899e4e1078fa3d2f5b1cc7c609ea810e50dc290dc6e812675f",
+        "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
+        "sources_sha256": "925eec5e2c53f7232d153ae16c317027da6dab296f932b659e538d8914360d5b",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -1851,7 +1851,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -1871,7 +1871,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_guide_overview",
@@ -1912,28 +1912,28 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/config_builder_tab.py",
-            "size": 5047,
-            "sha256": "f6bbcd59d071810d16b2282fbf6f2fc5990e36afb4f30010e440f26e3050a9ba"
+            "size": 4969,
+            "sha256": "d9b5725d2aa7b3137a8b842b9559550753dafd537a2445bc4dab1584136341f8"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -1977,18 +1977,18 @@
           },
           {
             "path": "netops_suite/modules/config_builder/switch_configurator/desktop_impl.py",
-            "size": 220260,
-            "sha256": "c5509d0abb65f7e8c37300b61fe21c35a2d52b3be235929ba1411996346f7e4a"
+            "size": 224552,
+            "sha256": "bc3b8f043606326c52a6660aa04da9cc80512d8069f7d96bc27152e14f2155d1"
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -2037,14 +2037,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "9e35b6525e4d8394dbf4d4aabc53df25856f569b3b4ac986d3431d2a0dd42053",
+      "png_sha256": "80caef5092214d10b5677252ff919b69c8d811751898a92dda4fef852b2d8f81",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "85fd3b22f04d3df515ae5be4a6be84cc504661b31e010fb9dc2284585e9578f8",
+        "value": "e90f0775f9d08799ea439c5a47a276972596d45c7025d4ca7563f6af821082f9",
         "contract_sha256": "c4bb5c84a454a4f2f74835c7718fa4ee387042f3cbcb38744c21b33d72601c43",
-        "handler_sha256": "b162cef7f476b160d26b06c2e95d643eb78e771df9cc4ae980581e0aacb74650",
-        "sources_sha256": "7902776d7714f123a8b31a9610af4464a746ded80d78ea363647bb1d524d19ae",
+        "handler_sha256": "d4b6595e23817dc516de012b06a1d0e796fb55b7ea95d24862604caf207ddc90",
+        "sources_sha256": "6a20b2286da880029f5ade6581f346ef39ab3962e60f4c34c508e85b71b1efb0",
         "capture_handler": {
           "name": "settings_storage",
           "source": "qa/offscreen/harness.py",
@@ -2052,7 +2052,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -2072,7 +2072,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_settings_storage",
@@ -2111,28 +2111,28 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/common/ux.py",
-            "size": 8214,
-            "sha256": "1f03c949729e17d2e195f005bfd047314fc58a76f9c050a2a26e21dd3d2b2c45"
+            "size": 5688,
+            "sha256": "a467a174572e6f2eaf4e737f60812dbe0ce487ff803bce5d39a8de96c8156891"
           },
           {
             "path": "app/ui/tabs/settings_tab.py",
-            "size": 51827,
-            "sha256": "6b10b2f6f8b4f41aa22b5b99d3117bc657f261b28b8bbae2445403fcf2cfbdb5"
+            "size": 51483,
+            "sha256": "6cc30ecc1507e1d821693740f2533392bab50a9e68407a25a64f7af985a6b773"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -2176,13 +2176,13 @@
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -2230,14 +2230,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "bde8d259493c16a44f563b62b0618a520b16fb1e431cf5225b0381cad82eb913",
+      "png_sha256": "99a8f86d0651e6d0da8c45906136ef5406f7ad4a13097716ffca0ff4413609c2",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "2964e2e9fa9ea23c493907d763c5076afff471f082ea1db2855bb7680a27d599",
+        "value": "fe8d8e93a325120c67151f8665383e5a85c7d4559edf93bdcc9e0bb67e625fa0",
         "contract_sha256": "2a96152ccd67b615179630c8b5ba7b4ed6c26984cc9c457b8bc607d93ef6d3ef",
-        "handler_sha256": "f252e598254c99caf6f7d8440936790fb33dd97be10dae5aa468d95f94f8acca",
-        "sources_sha256": "a19d7296b676643cb8b759242c52eebe99ccb1c06d9f1a4f63b0951efb9d5278",
+        "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
+        "sources_sha256": "a62580a03a67d8bc8aeb3a8cf88a3f4f1e4f9ae941d22fef4f037278b64978cf",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -2245,7 +2245,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -2265,7 +2265,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_guide_overview",
@@ -2301,23 +2301,23 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/home.py",
-            "size": 6841,
-            "sha256": "1c560751114dd5e558d8face2d7209bf876da9d43f6914126f885c8919c287bf"
+            "size": 28324,
+            "sha256": "e96e3db690e375cf14706a22e72dbdecb592b47a98ad89bbf9dae8d5979b8224"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -2361,8 +2361,8 @@
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -2409,14 +2409,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "96ac3df489bd135a96db8ef4e876565d38b1ee4c441edeed900641b8b33f7fc6",
+      "png_sha256": "309909911008e3de114a40f74ef9ff6ae7df278f9e28832400938d4685a69fbc",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "5cf632aae41f3af2df2e81b068495a04aea79825198379b7cd271aa46b27b05c",
+        "value": "06c4bc025343c73368a231a4514d7c1ce88e27bdc89f20ec099d29596a429401",
         "contract_sha256": "d340b6de95a717639cf573a7bdf9d129101a67157c37acf0521e2a58f5ece03c",
-        "handler_sha256": "f252e598254c99caf6f7d8440936790fb33dd97be10dae5aa468d95f94f8acca",
-        "sources_sha256": "0d43f36a263e47f8cb23bad2b379634e85027d23889b7ff87d4825c811df9f36",
+        "handler_sha256": "ff0807c0d1a425933358c8368c31b1634da92836373ddf0cc5647e2046e5b8aa",
+        "sources_sha256": "a5693996d400d970463cc24442c20934b20b3a17820faf45d5d39717e835808e",
         "capture_handler": {
           "name": "guide_overview",
           "source": "qa/offscreen/harness.py",
@@ -2424,7 +2424,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -2444,7 +2444,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_guide_overview",
@@ -2483,38 +2483,38 @@
         "source_files": [
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/disclosure.py",
-            "size": 6936,
-            "sha256": "6917ed185f7e1e57c28208ba0858851bef3a4d4745849c0294e0551c1f25101d"
+            "size": 7022,
+            "sha256": "64de9c8e100384fb4c5ab344f995d990279d94c9b5fee61a1522d3502a5f06a9"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
           },
           {
             "path": "app/ui/tabs/diagnostics/ftp.py",
-            "size": 77382,
-            "sha256": "2d78dc31cbfb1f07c1563043199d20e2c437ff4459b81f99e29a874636f1aa88"
+            "size": 77328,
+            "sha256": "cf78b75938c05869faa310cf7489331de129928d9313c7ef92829515eb8a6724"
           },
           {
             "path": "app/ui/tabs/diagnostics/scp.py",
-            "size": 41670,
-            "sha256": "6dcd45ada25c97d7c81b15b3f8de833dcd08eafe8dc8dc236b880b20a032fca1"
+            "size": 41495,
+            "sha256": "fff8dbc640b0bc3d1f420414ea2b0b26320f1e5f3f914ad3e045c7beef4ff222"
           },
           {
             "path": "app/ui/tabs/diagnostics/tftp.py",
-            "size": 33910,
-            "sha256": "50b5239cdac58db1b4771c7b0b5ded8c22fd5b85b718a1b025649a8a209e1aa0"
+            "size": 33840,
+            "sha256": "22ff82c28a9be17f4cf35540de284a678c4fc402012186bd1ddf13a6141c8825"
           },
           {
             "path": "app/ui/tabs/transfer_tab.py",
-            "size": 1015,
-            "sha256": "a153a429503fdd0b3532ce204a41d81cf60796576440159fbce8d42896ded657"
+            "size": 882,
+            "sha256": "65a04401a77f05e44d8d810ebfc4c4d5da81ab859046052e3096aff0630e5949"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -2558,13 +2558,13 @@
           },
           {
             "path": "netops_suite/ui/actions.py",
-            "size": 6061,
-            "sha256": "2cee4bdc38270aa4c6610a4a48bd2a18bc05399156b3b3fb6d60d522e22da4dd"
+            "size": 6340,
+            "sha256": "2e236ed96ae64afd916a374a06e6322df5ed5274c7617504861975078b77eacd"
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
@@ -2593,6 +2593,9 @@
         "app/main_window.py",
         "app/guides/quick_help.py",
         "app/guides/catalog.py",
+        "app/ui/tabs/diagnostics_tab.py",
+        "app/ui/tabs/diagnostics/core.py",
+        "app/ui/tabs/diagnostics/ping.py",
         "app/ui/common/theme.py",
         "netops_suite/ui/icons.py",
         "assets/icons/lucide/house.svg",
@@ -2604,14 +2607,14 @@
         "assets/icons/lucide/folder-sync.svg",
         "assets/icons/lucide/settings-2.svg"
       ],
-      "png_sha256": "00df6d97a2e58e019d9461abb6be01bc36fd95185c97bb808ba0f15fb757c8f6",
+      "png_sha256": "0c23ccb522bcb1d6947abbb9dfa4f5d91013060f279a78b7380f82844afabfa0",
       "fingerprint": {
-        "schema_version": 1,
+        "schema_version": 2,
         "algorithm": "sha256",
-        "value": "a348d3f16f4bb0f9b60b304ecff4ac7f674dd620b37c14c9f1b49ad8eec435ef",
-        "contract_sha256": "d49b374db76ae18b79ff948a911719ad50b4b5835fefd803c7315da3544b0eb8",
-        "handler_sha256": "fc80dbd2aaca0406c949e93a859c5977e37e5b0f4755885e070f9a6e5db5f066",
-        "sources_sha256": "786aff2873e2098861d0d146dcd345dc4c4eab5af976aea282d3d1719adcdfb7",
+        "value": "02c8e2f127de912863f52a6f33060e0c0a36cee3643fbb39eb438d8f40a9939b",
+        "contract_sha256": "44a590940276d5a7e961e93139c9a0b46b01c6463b69d801aac85ef49d143dc0",
+        "handler_sha256": "59dd43ac77e1a9f72837a94ed2bc548c160fd3cfb2604ed6c88704f5e6791f16",
+        "sources_sha256": "aadf21daa7e41b447038f6724164d36c25a4fd0977fe41c84a67e86d0250f502",
         "capture_handler": {
           "name": "context_help",
           "source": "qa/offscreen/harness.py",
@@ -2619,7 +2622,7 @@
           "methods": [
             {
               "name": "_run_scenario",
-              "sha256": "2e2e07f023176c4fce56e1e4111186abf52b6e0dde38c26ec450d396367bf033"
+              "sha256": "611f713f27e02feaa41d8b06fcad3952fb424aaf19be54da92af47272fea3e21"
             },
             {
               "name": "_navigate_main",
@@ -2639,7 +2642,7 @@
             },
             {
               "name": "_capture",
-              "sha256": "5e3ca9a72586079c199b0d70e50843df96376a67885b4e45b9e0e78f96968268"
+              "sha256": "b0f0aeeda39b56fdd9267df2ad24dde839a7cf6408f21b1b400876222a261c10"
             },
             {
               "name": "_capture_handler_context_help",
@@ -2658,6 +2661,9 @@
           "app/main_window.py",
           "app/guides/quick_help.py",
           "app/guides/catalog.py",
+          "app/ui/tabs/diagnostics_tab.py",
+          "app/ui/tabs/diagnostics/core.py",
+          "app/ui/tabs/diagnostics/ping.py",
           "app/ui/common/theme.py",
           "netops_suite/ui/icons.py",
           "assets/icons/lucide/house.svg",
@@ -2672,23 +2678,38 @@
         "source_files": [
           {
             "path": "app/guides/catalog.py",
-            "size": 17490,
-            "sha256": "c8f33f99313fddd849984fb8f5388cb9db1081b96abfdc995388ae776db20e20"
+            "size": 17441,
+            "sha256": "2f31e488ad4fd58db2ab6361452ff1370820af0f6cc98f9fd1cef19c71adc930"
           },
           {
             "path": "app/guides/quick_help.py",
-            "size": 4993,
-            "sha256": "c8f3376c9afb538e22abfae6e75d4ecc6f35d19335ef15b6da8584c24df1af36"
+            "size": 4954,
+            "sha256": "dd1ca5ebc002f38abad2a76fbc916f78356fdfc46cf2ab027d4b63e911a28c93"
           },
           {
             "path": "app/main_window.py",
-            "size": 60386,
-            "sha256": "0902a7db443184765778ca9db750076f6a1a24a69e334416d69ad79327ff6c64"
+            "size": 63647,
+            "sha256": "7f2ce269ad77c692a25d27882c93f96dd1ed268c2e7adfa74dd1dd98c598bb64"
           },
           {
             "path": "app/ui/common/theme.py",
-            "size": 11444,
-            "sha256": "d36796d87fc9133df135a770a2de3608a6d600b45de4d20ab0175bc5bea9c2ab"
+            "size": 16045,
+            "sha256": "71e3fa8c100b5c830485b7555d637706a3381ea3872be8f7156609eaf3ae065f"
+          },
+          {
+            "path": "app/ui/tabs/diagnostics/core.py",
+            "size": 57094,
+            "sha256": "377fea35a44c81714519ea7148b245595811a41422d2d35ed8af8d8199b63523"
+          },
+          {
+            "path": "app/ui/tabs/diagnostics/ping.py",
+            "size": 16382,
+            "sha256": "82d6065074e9e2b5c80fe43b254452021ae540501ae2a76b0a75ec535d36f148"
+          },
+          {
+            "path": "app/ui/tabs/diagnostics_tab.py",
+            "size": 79,
+            "sha256": "af8c69718ca9a5da800326c8bfa8c7260e282f4b9b96cbf41008cbf33845e4c4"
           },
           {
             "path": "assets/icons/lucide/activity.svg",
@@ -2732,8 +2753,8 @@
           },
           {
             "path": "netops_suite/ui/icons.py",
-            "size": 1388,
-            "sha256": "fd25c6b6b7c4b1dffe5787f0fab779746a90590a2874a6a59122ca96d96eec95"
+            "size": 1857,
+            "sha256": "9c84189677102fdc262809fffa3247dcb5f0ed21a20f270c241599de8492f366"
           }
         ]
       },
